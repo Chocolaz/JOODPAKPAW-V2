@@ -1,7 +1,15 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { Bell, LogIn, Search, Wifi, WifiOff } from 'lucide-react'
+import {
+  Bell,
+  ChevronLeft,
+  ChevronRight,
+  LogIn,
+  Search,
+  Wifi,
+  WifiOff,
+} from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { cn } from '@/lib/utils'
 import { useNotifications } from '@/app/_components/NotificationContext'
@@ -19,6 +27,8 @@ import { TabBar } from './_components/TabBar'
 import { ActionsBar } from './_components/ActionsBar'
 import { EmptyState } from './_components/EmptyState'
 
+const PAGE_SIZE = 15
+
 export default function NotificationsPage() {
   const router = useRouter()
   const { user, isAuthenticated, loading: authLoading } = useAuth()
@@ -35,6 +45,7 @@ export default function NotificationsPage() {
 
   const [activeTab, setActiveTab] = useState<Tab>('all')
   const [unreadOnly, setUnreadOnly] = useState(false)
+  const [currentPage, setCurrentPage] = useState(1)
   const [clearConfirmOpen, setClearConfirmOpen] = useState(false)
 
   const showHostTab = Boolean(
@@ -57,7 +68,20 @@ export default function NotificationsPage() {
     () => (unreadOnly ? tabFiltered.filter((n) => !n.isRead) : tabFiltered),
     [tabFiltered, unreadOnly]
   )
-  const grouped = useMemo(() => groupByDate(filtered), [filtered])
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
+  const safePage = Math.min(currentPage, totalPages)
+  const paginated = useMemo(
+    () => filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE),
+    [filtered, safePage]
+  )
+  const grouped = useMemo(() => groupByDate(paginated), [paginated])
+
+  const handlePageChange = (page: number) => {
+    setCurrentPage(page)
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+    }
+  }
 
   const tabUnread = useMemo(
     () => ({
@@ -154,14 +178,20 @@ export default function NotificationsPage() {
                 activeTab={effectiveTab}
                 tabUnread={tabUnread}
                 showHostTab={showHostTab}
-                onTabChange={setActiveTab}
+                onTabChange={(tab) => {
+                  setActiveTab(tab)
+                  setCurrentPage(1)
+                }}
               />
 
               {tabFiltered.length > 0 && (
                 <ActionsBar
                   filteredUnread={filteredUnread}
                   unreadOnly={unreadOnly}
-                  onToggleUnreadOnly={() => setUnreadOnly((prev) => !prev)}
+                  onToggleUnreadOnly={() => {
+                    setUnreadOnly((prev) => !prev)
+                    setCurrentPage(1)
+                  }}
                   onMarkAllRead={markAllAsRead}
                   onRequestClearAll={() => setClearConfirmOpen(true)}
                 />
@@ -196,6 +226,43 @@ export default function NotificationsPage() {
                       </div>
                     </section>
                   ))}
+
+                  {totalPages > 1 && (
+                    <div className="flex items-center justify-between px-4 sm:px-1 pt-2">
+                      <span className="text-xs text-neutral-gray tabular-nums">
+                        {(safePage - 1) * PAGE_SIZE + 1}–
+                        {Math.min(safePage * PAGE_SIZE, filtered.length)} of{' '}
+                        {filtered.length}
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          aria-label="Previous page"
+                          onClick={() =>
+                            handlePageChange(Math.max(1, safePage - 1))
+                          }
+                          disabled={safePage === 1}
+                          className="w-8 h-8 flex items-center justify-center rounded-lg border border-border bg-white text-neutral-gray hover:border-deep-teal hover:text-deep-teal disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                        >
+                          <ChevronLeft className="w-4 h-4" />
+                        </button>
+                        <span className="text-xs font-medium text-foreground min-w-[52px] text-center tabular-nums">
+                          {safePage} / {totalPages}
+                        </span>
+                        <button
+                          type="button"
+                          aria-label="Next page"
+                          onClick={() =>
+                            handlePageChange(Math.min(totalPages, safePage + 1))
+                          }
+                          disabled={safePage === totalPages}
+                          className="w-8 h-8 flex items-center justify-center rounded-lg border border-border bg-white text-neutral-gray hover:border-deep-teal hover:text-deep-teal disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                        >
+                          <ChevronRight className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
