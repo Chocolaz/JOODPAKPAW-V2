@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   Drawer,
   DrawerContent,
@@ -201,6 +201,12 @@ export function FavoriteFolderMenuDrawer({
   const isDesktop = useMediaQuery('(min-width: 1024px)')
   const [activeView, setActiveView] = useState<FolderMenuView>(initialView)
 
+  useEffect(() => {
+    if (isOpen) {
+      setActiveView(initialView)
+    }
+  }, [isOpen, initialView])
+
   const handleOpenChange = (open: boolean) => {
     onOpenChange(open)
     if (open) {
@@ -209,9 +215,9 @@ export function FavoriteFolderMenuDrawer({
   }
 
   const title =
-    (isDesktop ? initialView : activeView) === 'confirmDelete'
+    activeView === 'confirmDelete'
       ? 'Delete wishlist?'
-      : (isDesktop ? initialView : activeView) === 'renameFolder'
+      : activeView === 'renameFolder'
         ? 'Rename wishlist'
         : 'Wishlist options'
 
