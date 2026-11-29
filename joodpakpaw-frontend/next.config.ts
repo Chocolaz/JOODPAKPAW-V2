@@ -11,7 +11,7 @@ const nextConfig: NextConfig = {
         assetPrefix: `${BASE_PATH}/`,
       }
     : {}),
-  trailingSlash: true,
+  trailingSlash: false,
 
   images: {
     remotePatterns: [
