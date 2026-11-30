@@ -626,7 +626,12 @@ export async function reconcileLifecycleBookings(
     return { expiredCount: 0, completedCount: 0 };
   }
 
+  let lockToken: string | null = null;
   if (isGlobal) {
+    lockToken = await cacheService.acquireLock('lock:booking-lifecycle-sweep', 300);
+    if (!lockToken) {
+      return { expiredCount: 0, completedCount: 0 };
+    }
     isSweepRunning = true;
   }
 
@@ -695,6 +700,9 @@ export async function reconcileLifecycleBookings(
     console.warn('[BookingLifecycle] Sweep error (non-blocking):', err);
   } finally {
     if (isGlobal) {
+      if (lockToken) {
+        await cacheService.releaseLock('lock:booking-lifecycle-sweep', lockToken);
+      }
       isSweepRunning = false;
     }
   }
