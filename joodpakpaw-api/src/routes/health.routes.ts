@@ -1,12 +1,15 @@
 import { Router, Request, Response } from 'express';
 import { checkDatabaseHealth } from '../database/prisma';
 import { config } from '../config/env';
+import { cacheService } from '../services/cache.service';
 
 export const healthRouter = Router();
 
 healthRouter.get('/health', async (_req: Request, res: Response) => {
-  const dbHealth = await checkDatabaseHealth();
-  const redisHealth = config.redisUrl ? 'configured' : 'in-memory-fallback';
+  const [dbHealth, redisHealth] = await Promise.all([
+    checkDatabaseHealth(),
+    cacheService.ping(),
+  ]);
 
   const healthPayload = {
     status: 'ok',

@@ -6,17 +6,30 @@ import { prisma } from '../database/prisma';
 
 let io: SocketIOServer | null = null;
 
-const allowedOrigins = [
-  config.frontendUrl,
-  'http://localhost:3000',
-  'http://127.0.0.1:3000',
-];
-
 function isOriginAllowed(origin: string | undefined): boolean {
   if (!origin) return true;
-  if (allowedOrigins.includes(origin)) return true;
-  if (/^https:\/\/[a-zA-Z0-9_-]+\.vercel\.app$/.test(origin)) return true;
-  return true; // Dev fallback
+
+  const isProd = process.env.NODE_ENV === 'production' || config.env === 'production';
+  const prodAndSharedOrigins = [
+    config.frontendUrl,
+    ...config.corsOrigins,
+    ...(process.env.CORS_ORIGIN || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean),
+  ].filter(Boolean);
+  const devOrigins = isProd ? [] : ['http://localhost:3000', 'http://127.0.0.1:3000'];
+
+  if (prodAndSharedOrigins.includes(origin) || devOrigins.includes(origin)) {
+    return true;
+  }
+
+  const isVercelOrigin = /^https:\/\/[a-zA-Z0-9_-]+\.vercel\.app$/.test(origin);
+  if (isVercelOrigin && (config.frontendUrl.includes('vercel.app') || !isProd)) {
+    return true;
+  }
+
+  return !isProd;
 }
 
 /**
@@ -34,7 +47,7 @@ export function initSocketServer(httpServer: http.Server): SocketIOServer {
         if (isOriginAllowed(origin)) {
           callback(null, true);
         } else {
-          callback(null, true);
+          callback(new Error('Not allowed by CORS'), false);
         }
       },
       credentials: true,
