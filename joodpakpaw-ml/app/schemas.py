@@ -23,24 +23,24 @@ class RecommendationItem(BaseModel):
 
 
 class RankFilterContext(BaseModel):
-    pet_types: list[str] = Field(default_factory=list)
-    pet_profile_ids: list[int] = Field(default_factory=list)
-    facilities: list[str] = Field(default_factory=list)
-    max_price: Optional[float] = None
-    province: Optional[str] = None
+    pet_types: list[str] = Field(default_factory=list, max_length=50)
+    pet_profile_ids: list[int] = Field(default_factory=list, max_length=50)
+    facilities: list[str] = Field(default_factory=list, max_length=50)
+    max_price: Optional[float] = Field(default=None, allow_inf_nan=False, ge=0.0, le=10_000_000.0)
+    province: Optional[str] = Field(default=None, max_length=120)
 
 
 class RankCandidatesRequest(BaseModel):
-    user_id: Optional[int] = None
+    user_id: Optional[int] = Field(default=None, ge=1, le=2_147_483_647)
     candidate_property_ids: list[int] = Field(min_length=1, max_length=500)
     filter_context: RankFilterContext = Field(default_factory=RankFilterContext)
-    pet_types: list[str] = Field(default_factory=list)
-    pet_profile_ids: list[int] = Field(default_factory=list)
-    facilities: list[str] = Field(default_factory=list)
-    max_price: Optional[float] = None
-    province: Optional[str] = None
-    lat: Optional[float] = Field(default=None, ge=-90.0, le=90.0)
-    lng: Optional[float] = Field(default=None, ge=-180.0, le=180.0)
+    pet_types: list[str] = Field(default_factory=list, max_length=50)
+    pet_profile_ids: list[int] = Field(default_factory=list, max_length=50)
+    facilities: list[str] = Field(default_factory=list, max_length=50)
+    max_price: Optional[float] = Field(default=None, allow_inf_nan=False, ge=0.0, le=10_000_000.0)
+    province: Optional[str] = Field(default=None, max_length=120)
+    lat: Optional[float] = Field(default=None, allow_inf_nan=False, ge=-90.0, le=90.0)
+    lng: Optional[float] = Field(default=None, allow_inf_nan=False, ge=-180.0, le=180.0)
     debug: bool = False
 
     @model_validator(mode="after")

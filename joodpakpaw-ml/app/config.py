@@ -46,6 +46,7 @@ class Settings:
     snapshot_ttl_seconds: int
     time_decay_lambda: float
     ml_internal_secret: str
+    app_env: str = "development"
 
 
 def load_settings() -> Settings:
@@ -58,4 +59,5 @@ def load_settings() -> Settings:
         snapshot_ttl_seconds=max(1, int(os.getenv("SNAPSHOT_TTL_SECONDS", "60"))),
         time_decay_lambda=max(0.0, float(os.getenv("TIME_DECAY_LAMBDA", "0.05"))),
         ml_internal_secret=os.getenv("ML_INTERNAL_SECRET", "").strip(),
+        app_env=(os.getenv("APP_ENV") or os.getenv("ENV") or "development").strip().lower(),
     )

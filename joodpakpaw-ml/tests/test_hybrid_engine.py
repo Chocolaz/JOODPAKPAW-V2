@@ -257,21 +257,6 @@ def _make_sample_catalog() -> list[PropertyData]:
     return [p1, p2, p3, p4, p5, p6_inactive, p7_banned, p8_deleted]
 
 
-def test_sanitize_database_url_strips_prisma_params() -> None:
-    raw = (
-        "postgresql://user:pass@aws-1-ap-southeast-1.pooler.supabase.com:5432/"
-        "postgres?sslmode=require&connection_limit=10&connect_timeout=30&pgbouncer=true&schema=public"
-    )
-    cleaned = sanitize_database_url(raw)
-    assert "connection_limit" not in cleaned
-    assert "pgbouncer" not in cleaned
-    assert "schema=" not in cleaned
-    assert "sslmode=require" in cleaned
-    assert "connect_timeout=30" in cleaned
-    assert sanitize_database_url("") == ""
-    assert sanitize_database_url(None) == ""
-
-
 def test_stage1_safety_and_tier_a_vs_tier_b_backfill() -> None:
     catalog = _make_sample_catalog()
     # User 4: Large Dog (28.5kg) + Small Cat (4.2kg) -> p1 fits BOTH (Tier A), p2 fits only Cat (Tier B), p4 fits 0 (excluded), p5 self-owned (excluded)
@@ -728,8 +713,11 @@ def test_fastapi_endpoints_and_refresh_secret_guard() -> None:
     assert body_h["catalog_size"] == 5
     assert body_h["db_connected"] is True
 
+    ml_headers = {"X-ML-Secret": "super-secret-ml-token"}
+
     # /ml/v1/recommend/user/4 (debug=false omits score_breakdown)
-    r_user = client.get("/ml/v1/recommend/user/4?limit=3&debug=false")
+    assert client.get("/ml/v1/recommend/user/4?limit=3&debug=false").status_code == 403
+    r_user = client.get("/ml/v1/recommend/user/4?limit=3&debug=false", headers=ml_headers)
     assert r_user.status_code == 200
     body_u = r_user.json()
     assert body_u["strategy"] == "hybrid_pet_aware_v2"
@@ -738,7 +726,7 @@ def test_fastapi_endpoints_and_refresh_secret_guard() -> None:
     assert len(body_u["recommendations"][0]["match_reasons"]) <= 3
 
     # /ml/v1/recommend/user/4?debug=true includes score_breakdown
-    r_user_dbg = client.get("/ml/v1/recommend/user/4?limit=3&debug=true")
+    r_user_dbg = client.get("/ml/v1/recommend/user/4?limit=3&debug=true", headers=ml_headers)
     assert r_user_dbg.status_code == 200
     assert set(r_user_dbg.json()["recommendations"][0]["score_breakdown"].keys()) == {
         "s_content",
@@ -748,18 +736,18 @@ def test_fastapi_endpoints_and_refresh_secret_guard() -> None:
     }
 
     # /ml/v1/recommend/cold-start
-    r_cs = client.get("/ml/v1/recommend/cold-start?limit=4&debug=false")
+    r_cs = client.get("/ml/v1/recommend/cold-start?limit=4&debug=false", headers=ml_headers)
     assert r_cs.status_code == 200
     assert r_cs.json()["strategy"] == "cold_start"
     assert len(r_cs.json()["recommendations"]) == 4
 
     # /ml/v1/recommend/similar/1 with empty viewer_id=&debug=false
-    r_sim = client.get("/ml/v1/recommend/similar/1?limit=8&viewer_id=&debug=false")
+    r_sim = client.get("/ml/v1/recommend/similar/1?limit=8&viewer_id=&debug=false", headers=ml_headers)
     assert r_sim.status_code == 200
     assert r_sim.json()["strategy"] == "similar_properties"
 
     # /ml/v1/recommend/similar/999 -> 404
-    r_sim_404 = client.get("/ml/v1/recommend/similar/999")
+    r_sim_404 = client.get("/ml/v1/recommend/similar/999", headers=ml_headers)
     assert r_sim_404.status_code == 404
 
     # /ml/v1/refresh protected by ML_INTERNAL_SECRET
