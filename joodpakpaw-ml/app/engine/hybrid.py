@@ -1158,6 +1158,8 @@ class HybridRecommender:
                 )
                 s_geo, distance_km = _compute_geo_signal(prop, user_lat, user_lng)
                 final_score = 0.88 * s_base + 0.12 * s_geo if s_geo is not None else s_base
+                if ctx.province and prop.province and ctx.province.strip().lower() == prop.province.strip().lower():
+                    final_score += 0.03
                 rounded_score = round(final_score, 4)
 
                 reasons = self._build_personalized_reasons(
@@ -1239,6 +1241,8 @@ class HybridRecommender:
                     s_base = 0.60 * s_q + 0.40 * s_p
 
                 final_score = 0.85 * s_base + 0.15 * s_geo if s_geo is not None else s_base
+                if ctx.province and prop.province and ctx.province.strip().lower() == prop.province.strip().lower():
+                    final_score += 0.03
                 rounded_score = round(final_score, 4)
 
                 reasons = self._build_non_pet_reasons(

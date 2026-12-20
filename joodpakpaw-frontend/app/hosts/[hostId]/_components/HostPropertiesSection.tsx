@@ -16,7 +16,7 @@ export function HostPropertiesSection({
       {/* Section header */}
       <div className="flex items-center gap-3 mb-5">
         <div className="w-1 h-6 rounded-full bg-accent-orange shrink-0" />
-        <h2 className="text-lg font-bold text-deep-teal font-baloo2">
+        <h2 className="font-bold text-deep-teal font-baloo2">
           Properties
           <span className="ml-2 text-sm font-medium text-neutral-gray">({properties.length})</span>
         </h2>

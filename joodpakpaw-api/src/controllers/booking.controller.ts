@@ -38,15 +38,17 @@ export { getDatesInRange };
  * Helper to determine if an error is a Prisma transaction timeout,
  * connection pool exhaustion, write conflict, deadlock, or aborted transaction.
  */
-export function isPrismaTransactionError(error: any): boolean {
-  if (!error) return false;
+export function isPrismaTransactionError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+
+  const errObj = error as { statusCode?: unknown; code?: unknown; message?: unknown };
 
   // Never hijack explicit application errors that already define an HTTP statusCode
-  if (error instanceof AppError || typeof error.statusCode === 'number') {
+  if (error instanceof AppError || typeof errObj.statusCode === 'number') {
     return false;
   }
 
-  const code = typeof error.code === 'string' ? error.code : '';
+  const code = typeof errObj.code === 'string' ? errObj.code : '';
   if (
     code === 'P2028' || // Transaction API error (timeout, closed, not found)
     code === 'P2024' || // Timed out fetching a new connection from the connection pool
@@ -60,7 +62,7 @@ export function isPrismaTransactionError(error: any): boolean {
     return true;
   }
 
-  const message = (typeof error.message === 'string' ? error.message : '').toLowerCase();
+  const message = (typeof errObj.message === 'string' ? errObj.message : '').toLowerCase();
   if (
     message.includes('transaction not found') ||
     message.includes('transaction already closed') ||
@@ -887,7 +889,7 @@ export async function createBooking(
       },
       booking: formatted,
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     if (isPrismaTransactionError(error)) {
       return next(
         new AppError(
@@ -1157,7 +1159,7 @@ export async function confirmBookingPayment(
       },
       booking: formatted,
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     if (isPrismaTransactionError(error)) {
       return next(
         new AppError(
@@ -1309,7 +1311,7 @@ export async function cancelBooking(
       },
       booking: formatted,
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     if (isPrismaTransactionError(error)) {
       return next(
         new AppError(

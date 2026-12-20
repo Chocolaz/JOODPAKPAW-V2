@@ -49,7 +49,11 @@ export interface RefreshTokenResult {
 }
 
 export const refreshToken = async (token: string): Promise<RefreshTokenResult> => {
-  const response = await post<any>(
+  const response = await post<{
+    accessToken?: string
+    refreshToken?: string
+    data?: { accessToken?: string; refreshToken?: string }
+  }>(
     'api/v1/auth/refresh-token',
     { refreshToken: token },
     'Refresh Token'

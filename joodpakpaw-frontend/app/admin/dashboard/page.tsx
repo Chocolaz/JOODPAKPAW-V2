@@ -201,7 +201,7 @@ export default function AdminDashboardPage() {
         {/* Recent Reports */}
         <div className="bg-white rounded-xl border border-gray-100 overflow-hidden">
           <div className="flex items-center justify-between px-5 py-3.5 border-b border-gray-100">
-            <h2 className="text-[13px] font-bold text-gray-800 uppercase tracking-wide">Recent Reports</h2>
+            <p className="text-[13px] font-bold text-gray-800 uppercase tracking-wide">Recent Reports</p>
             <Link href="/admin/reports" className="flex items-center gap-1 text-xs text-gray-400 hover:text-gray-700 transition-colors">
               View all <ArrowRight className="w-3 h-3" />
             </Link>
@@ -242,7 +242,7 @@ export default function AdminDashboardPage() {
         {/* Recent Actions */}
         <div className="bg-white rounded-xl border border-gray-100 overflow-hidden">
           <div className="flex items-center justify-between px-5 py-3.5 border-b border-gray-100">
-            <h2 className="text-[13px] font-bold text-gray-800 uppercase tracking-wide">Recent Actions</h2>
+            <p className="text-[13px] font-bold text-gray-800 uppercase tracking-wide">Recent Actions</p>
             <Link href="/admin/action-logs" className="flex items-center gap-1 text-xs text-gray-400 hover:text-gray-700 transition-colors">
               View all <ArrowRight className="w-3 h-3" />
             </Link>

@@ -90,8 +90,7 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Run ESLint (non-blocking report)
-        continue-on-error: true
+      - name: Run ESLint
         run: npm run lint
 
       - name: Generate Next.js types (next-env.d.ts)

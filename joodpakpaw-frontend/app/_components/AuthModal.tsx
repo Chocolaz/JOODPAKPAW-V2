@@ -86,7 +86,7 @@ function LoginStep({
             priority
           />
         </div>
-        <h2 className="text-xl sm:text-2xl font-bold text-accent-orange">Login Here</h2>
+        <h2 className="font-bold text-accent-orange">Login Here</h2>
         <p className="text-xs sm:text-sm text-neutral-gray text-center max-w-xs sm:max-w-none">
           Glad to see you again! Let&apos;s find the perfect stay for your furry friend.
         </p>
@@ -222,7 +222,7 @@ function RegisterStep({
   return (
     <div className="space-y-5">
       <div className="text-center">
-        <h2 className="text-2xl font-bold text-accent-orange">Create Account</h2>
+        <h2 className="font-bold text-accent-orange">Create Account</h2>
         <p className="text-sm text-neutral-gray mt-1">Join JoodPakPaw today</p>
       </div>
       <form onSubmit={handleSubmit} className="space-y-3">
@@ -366,7 +366,7 @@ function VerifyOtpStep({
   return (
     <div className="space-y-5">
       <div className="text-center">
-        <h2 className="text-2xl font-bold text-accent-orange">Verify your email</h2>
+        <h2 className="font-bold text-accent-orange">Verify your email</h2>
         <p className="text-sm text-neutral-gray mt-1">
           We&apos;ve sent a 6-digit code to{' '}
           <strong className="text-deep-teal">{email}</strong>
@@ -437,7 +437,7 @@ function ForgotStep({
   return (
     <div className="space-y-5">
       <div className="text-center">
-        <h2 className="text-2xl font-bold text-accent-orange">Forgot Password?</h2>
+        <h2 className="font-bold text-accent-orange">Forgot Password?</h2>
         <p className="text-sm text-neutral-gray mt-1">
           Enter your email and we&apos;ll send you a reset link.
         </p>
@@ -495,7 +495,7 @@ function ForgotSentStep({
         </svg>
       </div>
       <div>
-        <h2 className="text-2xl font-bold text-accent-orange">Check your email</h2>
+        <h2 className="font-bold text-accent-orange">Check your email</h2>
         <p className="text-sm text-neutral-gray mt-2">
           We&apos;ve sent a password reset link to{' '}
           <strong className="text-deep-teal">{options.email}</strong>

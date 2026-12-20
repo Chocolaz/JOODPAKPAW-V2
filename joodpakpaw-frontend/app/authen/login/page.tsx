@@ -6,7 +6,7 @@ export default function LoginPage() {
     <div className="bg-white text-foreground w-full flex flex-col items-center lg:min-h-0">
       <AuthHeader>
         <div className="mt-20 text-center mx-5">
-          <h1 className="text-4xl font-bold text-accent-orange mb-[25px]">
+          <h1 className="font-bold text-accent-orange mb-[25px]">
             Login Here
           </h1>
           <div className="text-[20px]">
@@ -18,7 +18,7 @@ export default function LoginPage() {
 
       {/* Desktop title */}
       <div className="hidden lg:block text-center mb-2 mt-2">
-        <h1 className="text-3xl xl:text-4xl font-bold text-accent-orange mb-2">
+        <h1 className="font-bold text-accent-orange mb-2">
           Login Here
         </h1>
         <p className="text-neutral-gray">

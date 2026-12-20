@@ -277,8 +277,8 @@ function ReportPanel({
       toast.success(`Action taken: ${ACTION_CONFIG[pendingAction].label}`)
       onUpdated()
       onClose()
-    } catch (err: any) {
-      toast.error(err?.message || 'Failed to take action.')
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Failed to take action.')
     } finally {
       setActing(false)
     }

@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -26,19 +26,17 @@ export function PromptPaySlipDropzone({
   const [isDragging, setIsDragging] = useState(false)
   const [fileError, setFileError] = useState<string | null>(null)
 
-  const [slipPreviewUrl, setSlipPreviewUrl] = useState<string | null>(null)
+  const slipPreviewUrl = useMemo(
+    () => (slipFile ? URL.createObjectURL(slipFile) : null),
+    [slipFile]
+  )
 
   useEffect(() => {
-    if (!slipFile) {
-      setSlipPreviewUrl(null)
-      return
-    }
-    const url = URL.createObjectURL(slipFile)
-    setSlipPreviewUrl(url)
+    if (!slipPreviewUrl) return
     return () => {
-      URL.revokeObjectURL(url)
+      URL.revokeObjectURL(slipPreviewUrl)
     }
-  }, [slipFile])
+  }, [slipPreviewUrl])
 
   const validateAndSetFile = (file: File) => {
     setFileError(null)

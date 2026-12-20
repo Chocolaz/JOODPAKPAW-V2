@@ -43,8 +43,15 @@ export function AuthModalProvider({ children }: { children: React.ReactNode }) {
 
   // Close if user becomes authenticated (fired before auth finished loading)
   useEffect(() => {
-    if (isAuthenticated) closeAuthModal()
-  }, [isAuthenticated])
+    if (!isAuthenticated) return
+    let active = true
+    queueMicrotask(() => {
+      if (active) closeAuthModal()
+    })
+    return () => {
+      active = false
+    }
+  }, [isAuthenticated, closeAuthModal])
 
   return (
     <AuthModalContext.Provider value={{ openAuthModal, closeAuthModal }}>

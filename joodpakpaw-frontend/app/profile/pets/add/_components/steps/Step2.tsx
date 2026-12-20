@@ -225,7 +225,7 @@ export function Step2({ onBack, onNext }: { onBack: () => void; onNext: () => vo
               <div className="p-5 rounded-2xl bg-off-white border border-accent-orange/30 space-y-4">
                 <div className="flex items-center gap-2 text-deep-teal">
                   <Scale className="w-4 h-4 shrink-0" strokeWidth={1.5} />
-                  <h4 className="text-sm font-medium">
+                  <h4 className="font-medium">
                     Approximate adult weight (kg)
                   </h4>
                 </div>

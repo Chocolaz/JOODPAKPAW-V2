@@ -142,7 +142,7 @@ export function Step1({ onNext }: { onNext: () => void }) {
                   />
                 </div>
 
-                <h3 className="text-lg font-medium text-deep-teal">
+                <h3 className="font-medium text-deep-teal">
                   {cfg.label}
                 </h3>
                 <p className="mt-1 text-xs text-neutral-gray leading-relaxed">

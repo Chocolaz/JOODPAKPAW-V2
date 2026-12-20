@@ -104,8 +104,8 @@ function VerificationPanel({
       )
       onUpdated()
       onClose()
-    } catch (err: any) {
-      toast.error(err?.message || 'Failed to approve.')
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Failed to approve.')
     } finally {
       setActing(false)
     }
@@ -122,8 +122,8 @@ function VerificationPanel({
       toast.success('Rejected — host has been notified.')
       onUpdated()
       onClose()
-    } catch (err: any) {
-      toast.error(err?.message || 'Failed to reject.')
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Failed to reject.')
     } finally {
       setActing(false)
     }

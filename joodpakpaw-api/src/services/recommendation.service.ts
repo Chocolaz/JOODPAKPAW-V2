@@ -1199,7 +1199,7 @@ function buildPersonalizedReasons(params: {
   }
 
   if (distanceKm !== undefined && distanceKm !== null && distanceKm <= 35) {
-    candidates.push([0.12 * (sGeo ?? 0) + 0.22, formatNearYouReason(distanceKm)]);
+    candidates.push([0.35 + 0.15 * (sGeo ?? 0), formatNearYouReason(distanceKm)]);
   }
 
   const coveredLabels = new Set<string>();
@@ -1272,7 +1272,7 @@ function buildColdStartReasons(
 ): string[] {
   const candidates: Array<[number, string]> = [];
   if (distanceKm !== undefined && distanceKm !== null && distanceKm <= 35) {
-    candidates.push([0.15 * (sGeo ?? 0) + 0.25, formatNearYouReason(distanceKm)]);
+    candidates.push([0.70 + 0.15 * (sGeo ?? 0), formatNearYouReason(distanceKm)]);
   }
   if (prop.reviewCount > 0 && prop.avgRating >= 4.0) {
     const reviewWord = prop.reviewCount === 1 ? 'review' : 'reviews';
@@ -1941,8 +1941,15 @@ async function fallbackRankCandidates(params: {
       const baseHybridScore =
         0.35 * sContent + 0.35 * sCompat + 0.2 * sQuality + 0.1 * sPopularity;
       const { distanceKm, sGeo } = computePropertyGeo(prop, userLocation);
-      const finalScore =
+      let finalScore =
         sGeo !== null ? 0.88 * baseHybridScore + 0.12 * sGeo : baseHybridScore;
+      if (
+        filterContext?.province &&
+        prop.province &&
+        prop.province.trim().toLowerCase() === filterContext.province.trim().toLowerCase()
+      ) {
+        finalScore += 0.03;
+      }
       const roundedScore = round4(finalScore);
 
       const reasons = buildPersonalizedReasons({
@@ -2037,7 +2044,14 @@ async function fallbackRankCandidates(params: {
       baseScore = 0.6 * sQ + 0.4 * sP;
     }
     const { distanceKm, sGeo } = computePropertyGeo(prop, userLocation);
-    const finalScore = sGeo !== null ? 0.85 * baseScore + 0.15 * sGeo : baseScore;
+    let finalScore = sGeo !== null ? 0.85 * baseScore + 0.15 * sGeo : baseScore;
+    if (
+      filterContext?.province &&
+      prop.province &&
+      prop.province.trim().toLowerCase() === filterContext.province.trim().toLowerCase()
+    ) {
+      finalScore += 0.03;
+    }
     const roundedScore = round4(finalScore);
 
     const reasons =

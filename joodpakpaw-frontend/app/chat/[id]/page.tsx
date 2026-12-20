@@ -71,14 +71,12 @@ function PendingImageThumb({
   file: File
   onRemove: () => void
 }) {
-  const [src, setSrc] = useState<string | null>(null)
+  const src = useMemo(() => URL.createObjectURL(file), [file])
   useEffect(() => {
-    const url = URL.createObjectURL(file)
-    setSrc(url)
     return () => {
-      URL.revokeObjectURL(url)
+      URL.revokeObjectURL(src)
     }
-  }, [file])
+  }, [src])
 
   return (
     <div className="relative shrink-0 w-16 h-16 rounded-xl overflow-hidden border border-border">

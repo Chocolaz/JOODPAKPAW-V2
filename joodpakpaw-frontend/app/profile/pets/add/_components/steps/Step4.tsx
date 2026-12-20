@@ -98,7 +98,7 @@ export function Step4({ onBack, onNext }: { onBack: () => void; onNext: () => vo
           <div className="p-5 rounded-2xl bg-white border border-[#323232]/10 space-y-4">
             <div className="flex items-center justify-between gap-4">
               <div>
-                <h3 className="text-sm font-medium text-deep-teal">
+                <h3 className="font-medium text-deep-teal">
                   Estimated age
                 </h3>
                 <p className="text-xs text-neutral-gray mt-0.5">
@@ -213,7 +213,7 @@ export function Step4({ onBack, onNext }: { onBack: () => void; onNext: () => vo
           <div className="space-y-3">
             <div className="flex items-center gap-2 text-deep-teal">
               <Zap className="w-4 h-4 text-neutral-gray" strokeWidth={1.5} />
-              <h3 className="text-sm font-medium">
+              <h3 className="font-medium">
                 Energy and activity level <span className="text-accent-orange">*</span>
               </h3>
             </div>

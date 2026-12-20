@@ -260,7 +260,7 @@ export function HostWorkspaceShell({
                     />
                   </div>
                   <div className="min-w-0">
-                    <h4 className="text-sm font-semibold text-deep-teal">
+                    <h4 className="font-semibold text-deep-teal">
                       Verify your host identity
                     </h4>
                     <p className="text-xs text-neutral-gray mt-0.5 leading-relaxed">

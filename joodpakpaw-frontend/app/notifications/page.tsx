@@ -211,7 +211,7 @@ export default function NotificationsPage() {
                 <div className="space-y-5 py-5 sm:px-5">
                   {grouped.map(({ label, items }) => (
                     <section key={label} className="space-y-2">
-                      <h2 className="px-4 sm:px-1 text-xs font-semibold text-neutral-gray">
+                      <h2 className="px-4 sm:px-1 font-semibold text-neutral-gray">
                         {label}
                       </h2>
                       <div className="bg-white sm:rounded-2xl overflow-hidden border-y sm:border border-border divide-y divide-border">

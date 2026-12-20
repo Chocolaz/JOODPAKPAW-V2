@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import { prisma } from '../database/prisma';
 import { cacheService } from './cache.service';
 import { createNotificationSafe } from './notification.service';
@@ -239,7 +240,7 @@ export interface RestoreQuotaOrderInput {
  * Only restores nights >= todayThaiStr so historical past-night calendar stats are never mutated.
  */
 export async function restoreCalendarQuotaInTx(
-  tx: any,
+  tx: Prisma.TransactionClient,
   bookingOrders: RestoreQuotaOrderInput[],
   options?: { todayThaiStr?: string }
 ): Promise<void> {
@@ -329,7 +330,7 @@ function matchesScope(booking: any, scope?: LifecycleReconcileScope): boolean {
  * restoring room calendar quota safely without double-restoration under concurrent requests.
  */
 export async function autoCancelPendingBookingInTx(
-  tx: any,
+  tx: Prisma.TransactionClient,
   bookingId: number,
   reason: string,
   options?: {

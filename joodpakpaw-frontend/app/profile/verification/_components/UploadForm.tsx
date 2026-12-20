@@ -52,8 +52,8 @@ export function UploadForm({
         toast.success("Verification submitted! We'll review it shortly.")
       }
       onSubmitted(res)
-    } catch (err: any) {
-      toast.error(err?.message || 'Failed to submit. Please try again.')
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Failed to submit. Please try again.')
     } finally {
       setSubmitting(false)
     }

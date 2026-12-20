@@ -515,7 +515,7 @@ export default function AdminMlInspectorPage() {
               className="w-5 h-5 text-deep-teal/75 shrink-0"
               strokeWidth={1.5}
             />
-            <h2 className="text-xl font-semibold text-gray-900 font-baloo2">
+            <h2 className="font-semibold text-gray-900 font-baloo2">
               Hybrid ML recommendation inspector
             </h2>
             {!statusLoading && status && (

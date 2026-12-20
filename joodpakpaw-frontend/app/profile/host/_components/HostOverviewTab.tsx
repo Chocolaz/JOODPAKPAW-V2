@@ -342,7 +342,7 @@ export function HostOverviewTab({
                         <span className="text-xs font-mono text-neutral-gray tabular-nums">
                           #{booking.id}
                         </span>
-                        <h3 className="text-sm font-semibold text-foreground truncate">
+                        <h3 className="font-semibold text-foreground truncate">
                           {booking.property?.title || 'Property'}
                         </h3>
                         {booking.paymentSlipUrl ? (

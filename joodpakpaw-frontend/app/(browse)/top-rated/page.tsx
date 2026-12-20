@@ -15,17 +15,29 @@ export default function TopRatedPage() {
   const { isAuthenticated } = useAuth()
   const { filters } = useBrowseFilters()
 
+  const petTypesKey = filters.petTypes.join(',')
+
   useEffect(() => {
-    setIsLoading(true)
+    let active = true
+    queueMicrotask(() => {
+      if (active) setIsLoading(true)
+    })
     getProperties(1, 500, {
       minRating: Math.max(4.0, filters.minRating || 0),
-      petTypes: filters.petTypes.length > 0 ? filters.petTypes.join(',') : undefined,
+      petTypes: petTypesKey || undefined,
       maxPrice: filters.maxPrice || undefined,
     })
-      .then((res) => setProperties(res.data))
+      .then((res) => {
+        if (active) setProperties(res.data)
+      })
       .catch(console.error)
-      .finally(() => setIsLoading(false))
-  }, [isAuthenticated, filters.minRating, filters.petTypes.join(','), filters.maxPrice])
+      .finally(() => {
+        if (active) setIsLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [isAuthenticated, filters.minRating, petTypesKey, filters.maxPrice])
 
   const filtered = properties
 

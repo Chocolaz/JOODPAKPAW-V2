@@ -1,4 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
+import { Prisma } from '@prisma/client';
 import { prisma } from '../database/prisma';
 import { AppError, FieldValidationError } from '../middlewares/errorHandler';
 import { deleteObjectFromS3 } from '../services/storage.service';
@@ -20,7 +21,7 @@ import {
  * restoring their calendar quotas using restoreCalendarQuotaInTx.
  */
 export async function cancelPropertyActiveBookingsInTx(
-  tx: any,
+  tx: Prisma.TransactionClient,
   propertyIds: number[],
   reason: string
 ): Promise<Array<{ id: number; guestId: number; propertyId: number }>> {

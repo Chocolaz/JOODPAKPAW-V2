@@ -165,7 +165,7 @@ export default function PetDetailDisplay({
 
           {/* Name overlay on image */}
           <div className="absolute bottom-0 left-0 right-0 px-5 pb-5">
-            <h1 className="text-3xl font-bold text-white drop-shadow-md">
+            <h1 className="font-bold text-white drop-shadow-md">
               {pet.name}
             </h1>
             {pet.petBreedName && (
@@ -369,7 +369,7 @@ export default function PetDetailDisplay({
           <div className="col-span-7 space-y-5">
             {/* Header */}
             <div>
-              <h1 className="text-3xl font-bold text-deep-teal">{pet.name}</h1>
+              <h1 className="font-bold text-deep-teal">{pet.name}</h1>
               {pet.petBreedName && (
                 <div className="flex items-center gap-1.5 mt-1">
                   <PawPrint className="w-4 h-4 text-neutral-gray" />

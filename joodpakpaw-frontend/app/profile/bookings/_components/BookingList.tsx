@@ -63,7 +63,7 @@ function EmptyState({
         height={112}
         className="mb-4 select-none"
       />
-      <h4 className="text-sm font-semibold text-foreground">{title}</h4>
+      <h4 className="font-semibold text-foreground">{title}</h4>
       <p className="text-xs text-neutral-gray mt-1 max-w-xs leading-relaxed">
         {description}
       </p>

@@ -30,7 +30,7 @@ export function RejectedView({
         unoptimized
       />
       <div>
-        <h2 className="text-xl font-bold text-deep-teal font-baloo2">Verification Rejected</h2>
+        <h2 className="font-bold text-deep-teal font-baloo2">Verification Rejected</h2>
         <p className="text-sm text-neutral-gray mt-1.5 max-w-xs">
           Your submission was not approved. Please review the reason below and resubmit.
         </p>

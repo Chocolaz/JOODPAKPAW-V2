@@ -33,14 +33,14 @@ export default async function AuthenPage({ searchParams }: AuthenPageProps) {
       <div className="px-5 w-full max-w-sm lg:max-w-md text-center mx-auto mt-8 lg:mt-0">
         {/* Desktop title (left panel shows graphic, right panel shows this) */}
         <div className="hidden lg:block mb-8">
-          <h1 className="text-3xl xl:text-4xl font-bold text-accent-orange mb-3">
+          <h1 className="font-bold text-accent-orange mb-3">
             Welcome to JOODPAKPAW
           </h1>
           <p className="text-neutral-gray">Find trusted stays, loving hosts, and happy tails.</p>
         </div>
 
         {/* Mobile title */}
-        <h1 className="text-2xl sm:text-3xl font-bold text-accent-orange lg:hidden mb-2">Welcome to JOODPAKPAW</h1>
+        <h1 className="font-bold text-accent-orange lg:hidden mb-2">Welcome to JOODPAKPAW</h1>
         <div className="text-sm sm:text-base text-neutral-gray mb-8 lg:hidden">
           <p>Find trusted stays, loving hosts, and happy tails.</p>
           <p>Your pet&apos;s comfort starts here.</p>

@@ -91,13 +91,18 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
   const [todayLabel, setTodayLabel] = useState('')
 
   useEffect(() => {
-    setTodayLabel(
-      new Date().toLocaleDateString('en-US', {
-        weekday: 'long',
-        month: 'long',
-        day: 'numeric',
-      })
-    )
+    let active = true
+    const label = new Date().toLocaleDateString('en-US', {
+      weekday: 'long',
+      month: 'long',
+      day: 'numeric',
+    })
+    queueMicrotask(() => {
+      if (active) setTodayLabel(label)
+    })
+    return () => {
+      active = false
+    }
   }, [])
 
   useEffect(() => {
@@ -188,10 +193,10 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
         {/* Topbar */}
         <header className="h-16 bg-white border-b border-gray-200/80 flex items-center justify-between px-8 shrink-0">
           <div>
-            <h1 className="font-semibold text-[17px] text-gray-900 font-baloo2 leading-none">
+            <p className="font-semibold text-[17px] text-gray-900 font-baloo2 leading-none">
               {NAV_ITEMS.find((n) => pathname.startsWith(n.href))?.label ??
                 'Admin'}
-            </h1>
+            </p>
             <p className="text-xs text-gray-400 mt-1">
               {todayLabel}
             </p>

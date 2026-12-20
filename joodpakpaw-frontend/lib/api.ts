@@ -42,6 +42,76 @@ import {
   BookingErrorCode,
 } from '@/types'
 export type { ApiResponse, BookingStatus, BookingErrorCode }
+
+// Flexible envelope mirroring JoodPakPaw V2 REST API responses
+interface RawApiPayload {
+  code?: string
+  message?: string
+  data?: RawApiPayload
+  folder?: RawApiPayload
+  report?: RawApiPayload
+  pagination?: {
+    page: number
+    limit: number
+    totalRows: number
+    totalPages: number
+  }
+  attributes?: {
+    type?: string
+    status?: string
+    approvedCount?: number
+    pendingCount?: number
+    rejectedCount?: number
+    [key: string]: unknown
+  }
+  page?: number
+  limit?: number
+  totalRows?: number
+  totalPages?: number
+  orderBy?: string
+  sort?: string
+  meta?: RecommendationMeta
+  id?: number
+  actionLogs?: unknown[]
+  booking?: Booking
+  bookings?: Booking[]
+  calendars?: RoomCategoryCalendarItem[]
+  chatRoom?: unknown
+  chatRooms?: unknown[]
+  facilities?: unknown[]
+  favoriteFolders?: unknown[]
+  host?: unknown
+  notifications?: unknown[]
+  petBreeds?: unknown[]
+  petProfile?: PetProfile
+  petProfiles?: PetProfile[]
+  pets?: unknown[]
+  petSizeCategories?: unknown[]
+  properties?: Property[]
+  property?: Property
+  provinces?: unknown[]
+  reportCategories?: unknown[]
+  reports?: unknown[]
+  reviews?: unknown[]
+  roomCategories?: RoomCategories[]
+  roomCategory?: RoomCategories
+  users?: unknown[]
+  verification?: unknown
+  verifications?: unknown[]
+  [key: string]: unknown
+}
+type RawApiEnvelope = RawApiPayload
+
+function unwrapEntity<T>(value: unknown): T {
+  return value as T
+}
+
+function unwrapList<T>(...candidates: unknown[]): T[] {
+  for (const c of candidates) {
+    if (Array.isArray(c)) return c as T[]
+  }
+  return []
+}
 export const BOOKING_ERROR_CODES = {
   ALREADY_EXISTS_OR_CONFLICT: 'B-4001',
   SELF_BOOKING_PROHIBITED: 'B-4002',
@@ -163,7 +233,7 @@ export const resetPassword = (credentials: ResetPasswordCredentials) => {
 
 // --- User Functions ---
 export const getProfile = async (): Promise<ProfileResponse> => {
-  const res = await request<any>({
+  const res = await request<RawApiEnvelope>({
     endpoint: 'api/v1/auth/profile',
     method: 'GET',
     requiresAuth: true,
@@ -174,7 +244,7 @@ export const getProfile = async (): Promise<ProfileResponse> => {
   return {
     code: res?.code ?? 'S-0000',
     message: res?.message ?? 'Success',
-    data: res?.data || res,
+    data: unwrapEntity<ProfileResponse['data']>(res?.data || res),
   }
 }
 
@@ -190,28 +260,22 @@ export const updateUserProfile = async (userId: string, formData: FormData) => {
 }
 
 export const getAllPetProfiles = async (): Promise<PetProfilesResponse> => {
-  const res = await request<any>({
+  const res = await request<RawApiEnvelope>({
     endpoint: 'api/v1/profiles/pet-profiles/all',
     method: 'GET',
     requiresAuth: true,
     errorContext: 'Get All Pet Profiles',
   })
-  const petProfiles: PetProfile[] = Array.isArray(res?.data?.petProfiles)
-    ? res.data.petProfiles
-    : Array.isArray(res?.data)
-    ? res.data
-    : Array.isArray(res?.petProfiles)
-    ? res.petProfiles
-    : []
+  const petProfiles = unwrapList<PetProfile>(res?.data?.petProfiles, res?.data, res?.petProfiles)
   return {
     ...res,
     petProfiles,
-    data: res?.data ?? { petProfiles },
+    data: { petProfiles },
   }
 }
 
 export const getPetProfileById = async (id: string): Promise<PetProfile> => {
-  const res = await request<any>({
+  const res = await request<RawApiEnvelope>({
     endpoint: `api/v1/profiles/pet-profiles/${id}`,
     method: 'GET',
     requiresAuth: true,
@@ -222,7 +286,7 @@ export const getPetProfileById = async (id: string): Promise<PetProfile> => {
 
 export const createPetProfile = async (formData: FormData) => {
   const compressedFormData = await compressFormDataImages(formData)
-  const res = await request<any>({
+  const res = await request<RawApiEnvelope>({
     endpoint: 'api/v1/profiles/pet-profiles',
     method: 'POST',
     body: compressedFormData,
@@ -239,7 +303,7 @@ export const createPetProfile = async (formData: FormData) => {
 
 export const updatePetProfile = async (id: string, formData: FormData) => {
   const compressedFormData = await compressFormDataImages(formData)
-  const res = await request<any>({
+  const res = await request<RawApiEnvelope>({
     endpoint: `api/v1/profiles/pet-profiles/${id}`,
     method: 'PUT',
     body: compressedFormData,
@@ -322,7 +386,7 @@ export const getProperties = async (
     params.append('lng', String(options.lng))
   }
 
-  const res = await request<any>({
+  const res = await request<RawApiEnvelope>({
     endpoint: `api/v1/properties?${params.toString()}`,
     method: 'GET',
     errorContext: 'Get Properties',
@@ -387,18 +451,17 @@ export const getFeaturedSections = async (): Promise<FeaturedSectionsData> => {
 export const getPropertyById = async (
   propertyId: string
 ): Promise<{ property: Property; data?: { property: Property } }> => {
-  const res = await request<any>({
+  const res = await request<RawApiEnvelope>({
     endpoint: `api/v1/properties/${propertyId}`,
     method: 'GET',
     sendAuthIfAvailable: true,
     errorContext: 'Get Property By Id',
   })
-  const property: Property =
-    res?.data?.property || res?.data || res?.property
+  const property = unwrapEntity<Property>(res?.data?.property ?? res?.data ?? res?.property)
   return {
     ...res,
     property,
-    data: res?.data ?? { property },
+    data: { property },
   }
 }
 
@@ -406,31 +469,30 @@ export const getHostProfile = async (
   hostId: string,
   signal?: AbortSignal
 ): Promise<HostProfileResponse> => {
-  const res = await request<any>({
+  const res = await request<RawApiEnvelope>({
     endpoint: `api/v1/properties/hosts/${hostId}/profile`,
     method: 'GET',
     sendAuthIfAvailable: true,
     errorContext: 'Get Host Profile',
     signal,
   })
-  const host: import('@/types').HostProfile =
-    res?.data?.host || res?.data || res?.host
+  const host = unwrapEntity<import('@/types').HostProfile>(res?.data?.host ?? res?.data ?? res?.host)
   return {
     ...res,
     host,
-    data: res?.data ?? { host },
+    data: { host },
   }
 }
 
 // --- Verification ---
 export const getVerificationStatus = async (): Promise<VerificationResponse> => {
-  const res = await request<any>({
+  const res = await request<RawApiEnvelope>({
     endpoint: 'api/v1/user-verifications/me',
     method: 'GET',
     requiresAuth: true,
     errorContext: 'Get Verification Status',
   })
-  const verification =
+  const rawVerification =
     res?.data?.verification !== undefined
       ? res.data.verification
       : res?.verification !== undefined
@@ -438,7 +500,7 @@ export const getVerificationStatus = async (): Promise<VerificationResponse> => 
       : res?.data !== undefined
       ? res.data
       : null
-  return { verification }
+  return { verification: rawVerification ? unwrapEntity<VerificationData>(rawVerification) : null }
 }
 
 export const submitVerification = async (
@@ -467,20 +529,18 @@ export const getHostReviews = async (
   limit = 10,
   signal?: AbortSignal
 ): Promise<HostReviewsResponse> => {
-  const res = await request<any>({
+  const res = await request<RawApiEnvelope>({
     endpoint: `api/v1/properties/hosts/${hostId}/reviews?page=${page}&limit=${limit}`,
     method: 'GET',
     sendAuthIfAvailable: true,
     errorContext: 'Get Host Reviews',
     signal,
   })
-  const reviewsList: import('@/types').HostReview[] = Array.isArray(res?.data)
-    ? res.data
-    : Array.isArray(res?.data?.reviews)
-    ? res.data.reviews
-    : Array.isArray(res?.reviews)
-    ? res.reviews
-    : []
+  const reviewsList = unwrapList<import('@/types').HostReview>(
+    res?.data,
+    res?.data?.reviews,
+    res?.reviews
+  )
 
   const pagination = res?.pagination || {
     page,
@@ -518,7 +578,7 @@ export const getRecommendedProperties = async (
     params.set('lng', String(options.lng))
   }
 
-  const res = await request<any>({
+  const res = await request<RawApiEnvelope>({
     endpoint: `api/v1/properties/recommend?${params.toString()}`,
     method: 'GET',
     sendAuthIfAvailable: true,
@@ -555,23 +615,17 @@ export const getPropertyRecommendations = async (
   propertyId: string | number,
   limit = 12
 ): Promise<HostPropertiesResponse> => {
-  const res = await request<any>({
+  const res = await request<RawApiEnvelope>({
     endpoint: `api/v1/properties/recommend/property/${propertyId}?limit=${limit}`,
     method: 'GET',
     sendAuthIfAvailable: true,
     errorContext: 'Get Property Recommendations',
   })
-  const properties: Property[] = Array.isArray(res?.data?.properties)
-    ? res.data.properties
-    : Array.isArray(res?.data)
-    ? res.data
-    : Array.isArray(res?.properties)
-    ? res.properties
-    : []
+  const properties = unwrapList<Property>(res?.data?.properties, res?.data, res?.properties)
   return {
     ...res,
     properties,
-    data: res?.data ?? { properties },
+    data: { properties },
     meta: res?.meta,
   }
 }
@@ -600,7 +654,7 @@ export const getPropertiesByIds = async (
 
   const responses = await Promise.all(
     chunks.map((chunk) =>
-      request<any>({
+      request<RawApiEnvelope>({
         endpoint: `api/v1/properties?ids=${chunk.join(',')}`,
         method: 'GET',
         sendAuthIfAvailable: true,
@@ -634,41 +688,34 @@ export const trackPropertyView = (propertyId: number): Promise<void> => {
 }
 
 export const getHostProperties = async (): Promise<HostPropertiesResponse> => {
-  const res = await request<any>({
+  const res = await request<RawApiEnvelope>({
     endpoint: 'api/v1/hosts/properties/all',
     method: 'GET',
     requiresAuth: true,
     errorContext: 'Get Host Properties',
   })
-  const properties: Property[] = Array.isArray(res?.data?.properties)
-    ? res.data.properties
-    : Array.isArray(res?.data)
-    ? res.data
-    : Array.isArray(res?.properties)
-    ? res.properties
-    : []
+  const properties = unwrapList<Property>(res?.data?.properties, res?.data, res?.properties)
   return {
     ...res,
     properties,
-    data: res?.data ?? { properties },
+    data: { properties },
   }
 }
 
 export const getHostPropertyById = async (
   propertyId: string
 ): Promise<{ property: Property; data?: { property: Property } }> => {
-  const res = await request<any>({
+  const res = await request<RawApiEnvelope>({
     endpoint: `api/v1/hosts/properties/${propertyId}`,
     method: 'GET',
     requiresAuth: true,
     errorContext: 'Get Host Property By Id',
   })
-  const property: Property =
-    res?.data?.property || res?.data || res?.property
+  const property = unwrapEntity<Property>(res?.data?.property ?? res?.data ?? res?.property)
   return {
     ...res,
     property,
-    data: res?.data ?? { property },
+    data: { property },
   }
 }
 
@@ -686,66 +733,68 @@ export const updateHostPropertyIsActive = async (
 }
 
 export const getFacilities = async (): Promise<FacilitiesResponse> => {
-  const res = await request<any>({
+  const res = await request<RawApiEnvelope>({
     endpoint: 'api/v1/hosts/facilities/all',
     method: 'GET',
     requiresAuth: true,
     errorContext: 'Get Facilities',
   })
-  const facilities = res?.data?.facilities ?? res?.facilities ?? []
+  const facilities = unwrapList<import('@/types').Facility>(res?.data?.facilities, res?.facilities)
   return {
     ...res,
     facilities,
-    data: res?.data ?? { facilities },
+    data: { facilities },
   }
 }
 export const getAllFacilities = getFacilities
 
 export const getPetTypes = async (): Promise<PetsResponse> => {
-  const res = await request<any>({
+  const res = await request<RawApiEnvelope>({
     endpoint: 'api/v1/pets/all',
     method: 'GET',
     requiresAuth: true,
     errorContext: 'Get Pet Types',
   })
-  const pets = res?.data?.pets ?? res?.pets ?? []
+  const pets = unwrapList<import('@/types').Pet>(res?.data?.pets, res?.pets)
   return {
     ...res,
     pets,
-    data: res?.data ?? { pets },
+    data: { pets },
   }
 }
 export const getAllPets = getPetTypes
 
 export const getPetBreeds = async (petTypeId: number): Promise<PetBreedsResponse> => {
-  const res = await request<any>({
+  const res = await request<RawApiEnvelope>({
     endpoint: `api/v1/pets/${petTypeId}/pet-breeds/all`,
     method: 'GET',
     requiresAuth: true,
     errorContext: 'Get Pet Breeds',
   })
-  const petBreeds = res?.data?.petBreeds ?? res?.petBreeds ?? []
+  const petBreeds = unwrapList<import('@/types').PetBreed>(res?.data?.petBreeds, res?.petBreeds)
   return {
     ...res,
     petBreeds,
-    data: res?.data ?? { petBreeds },
+    data: { petBreeds },
   }
 }
 export const getPetBreedsByTypeId = getPetBreeds
 
 export const getPetSizeCategories = async (): Promise<PetSizeCategoriesResponse> => {
-  const res = await request<any>({
+  const res = await request<RawApiEnvelope>({
     endpoint: 'api/v1/pet-size-categories/all',
     method: 'GET',
     sendAuthIfAvailable: true,
     errorContext: 'Get Pet Size Categories',
   })
-  const petSizeCategories =
-    res?.data?.petSizeCategories ?? res?.petSizeCategories ?? []
+  const petSizeCategories = unwrapList<import('@/types').PetSizeCategory>(
+    res?.data?.petSizeCategories,
+    res?.petSizeCategories
+  )
   return {
     ...res,
     petSizeCategories,
-    data: res?.data ?? { petSizeCategories },
+    data: { petSizeCategories },
   }
 }
 export const getAllPetSizeCategories = getPetSizeCategories
@@ -774,35 +823,35 @@ export const createChatRoom = async (
     const compressedImages = await compressImagesToWebP(actualImages)
     compressedImages.forEach((img) => formData.append('images', img))
   }
-  const res = await request<any>({
+  const res = await request<RawApiEnvelope>({
     endpoint: 'api/v1/chat-rooms',
     method: 'POST',
     body: formData,
     requiresAuth: true,
     errorContext: 'Create Chat Room',
   })
-  return res?.data?.chatRoom ?? res?.chatRoom ?? res?.data ?? res
+  return unwrapEntity<ChatRoom>(res?.data?.chatRoom ?? res?.chatRoom ?? res?.data ?? res)
 }
 
 export const getChatRooms = async (): Promise<ChatRoomsResponse> => {
-  const res = await request<any>({
+  const res = await request<RawApiEnvelope>({
     endpoint: 'api/v1/chat-rooms',
     method: 'GET',
     requiresAuth: true,
     errorContext: 'Get Chat Rooms',
   })
-  const rooms = res?.data?.chatRooms ?? res?.chatRooms ?? (Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [])
+  const rooms = unwrapList<ChatRoom>(res?.data?.chatRooms, res?.chatRooms, res?.data, res)
   return { chatRooms: rooms }
 }
 
 export const getChatRoomById = async (id: number): Promise<ChatRoomDetail> => {
-  const res = await request<any>({
+  const res = await request<RawApiEnvelope>({
     endpoint: `api/v1/chat-rooms/${id}`,
     method: 'GET',
     requiresAuth: true,
     errorContext: 'Get Chat Room',
   })
-  return res?.data?.chatRoom ?? res?.chatRoom ?? res?.data ?? res
+  return unwrapEntity<ChatRoomDetail>(res?.data?.chatRoom ?? res?.chatRoom ?? res?.data ?? res)
 }
 
 export const sendChatMessage = async (
@@ -810,13 +859,13 @@ export const sendChatMessage = async (
   content: string,
   images?: File[]
 ): Promise<ChatMessage> => {
-  let res: any
+  let res: RawApiEnvelope
   if (images && images.length > 0) {
     const compressedImages = await compressImagesToWebP(images)
     const formData = new FormData()
     if (content) formData.append('content', content)
     compressedImages.forEach((img) => formData.append('images', img))
-    res = await request<any>({
+    res = await request<RawApiEnvelope>({
       endpoint: `api/v1/chat-rooms/${roomId}/messages`,
       method: 'POST',
       body: formData,
@@ -824,7 +873,7 @@ export const sendChatMessage = async (
       errorContext: 'Send Message',
     })
   } else {
-    res = await request<any>({
+    res = await request<RawApiEnvelope>({
       endpoint: `api/v1/chat-rooms/${roomId}/messages`,
       method: 'POST',
       body: { content },
@@ -832,7 +881,7 @@ export const sendChatMessage = async (
       errorContext: 'Send Message',
     })
   }
-  return res?.data?.message ?? res?.message ?? res?.data ?? res
+  return unwrapEntity<ChatMessage>(res?.data?.message ?? res?.message ?? res?.data ?? res)
 }
 
 export const markChatMessagesAsRead = (roomId: number): Promise<void> => {
@@ -881,7 +930,7 @@ export const createProperty = async (data: PropertyFormData): Promise<CreateProp
     }
   }
 
-  const res = await request<any>({
+  const res = await request<RawApiEnvelope>({
     endpoint: 'api/v1/hosts/properties',
     method: 'POST',
     body: formData,
@@ -941,7 +990,7 @@ export const createRoomCategory = async (
     }
   }
 
-  const res = await request<any>({
+  const res = await request<RawApiEnvelope>({
     endpoint: `api/v1/hosts/properties/${propertyId}/room-categories`,
     method: 'POST',
     body: formData,
@@ -987,23 +1036,21 @@ export const updateRoomCategory = async (
 export const getRoomCategories = async (
   propertyId: number
 ): Promise<RoomCategoriesResponse> => {
-  const res = await request<any>({
+  const res = await request<RawApiEnvelope>({
     endpoint: `api/v1/hosts/properties/${propertyId}/room-categories/all`,
     method: 'GET',
     requiresAuth: true,
     errorContext: 'Get Room Categories',
   })
-  const roomCategories: RoomCategories[] = Array.isArray(res?.data?.roomCategories)
-    ? res.data.roomCategories
-    : Array.isArray(res?.data)
-    ? res.data
-    : Array.isArray(res?.roomCategories)
-    ? res.roomCategories
-    : []
+  const roomCategories = unwrapList<RoomCategories>(
+    res?.data?.roomCategories,
+    res?.data,
+    res?.roomCategories
+  )
   return {
     ...res,
     roomCategories,
-    data: res?.data ?? { roomCategories },
+    data: { roomCategories },
   }
 }
 export const getHostRoomCategories = getRoomCategories
@@ -1023,22 +1070,20 @@ export const searchRoomCategories = async (
   if (petSizeId !== undefined) {
     params.append('petSizeId', String(petSizeId))
   }
-  const res = await request<any>({
+  const res = await request<RawApiEnvelope>({
     endpoint: `api/v1/properties/${propertyId}/room-categories/search?${params.toString()}`,
     method: 'GET',
     errorContext: 'Search Room Categories',
   })
-  const roomCategories: RoomCategories[] = Array.isArray(res?.data?.roomCategories)
-    ? res.data.roomCategories
-    : Array.isArray(res?.data)
-    ? res.data
-    : Array.isArray(res?.roomCategories)
-    ? res.roomCategories
-    : []
+  const roomCategories = unwrapList<RoomCategories>(
+    res?.data?.roomCategories,
+    res?.data,
+    res?.roomCategories
+  )
   return {
     ...res,
     roomCategories,
-    data: res?.data ?? { roomCategories },
+    data: { roomCategories },
   }
 }
 
@@ -1053,7 +1098,7 @@ export const getRoomCategoryCalendars = async (
   if (endDate) query.append('endDate', endDate)
   const qs = query.toString() ? `?${query.toString()}` : ''
 
-  const res = await request<any>({
+  const res = await request<RawApiEnvelope>({
     endpoint: `api/v1/hosts/properties/${propertyId}/room-categories/${roomId}/calendars${qs}`,
     method: 'GET',
     requiresAuth: true,
@@ -1088,20 +1133,20 @@ export const updateRoomCategoryCalendars = async (
 export const createBooking = async (
   data: BookingRequestBody
 ): Promise<Booking> => {
-  const payload: any = { ...data }
+  const payload: BookingRequestBody & { PetProfileIDs?: number[]; petProfileIds?: number[] } = { ...data }
   if (payload.petProfileIds && !payload.PetProfileIDs) {
     payload.PetProfileIDs = payload.petProfileIds
   } else if (payload.PetProfileIDs && !payload.petProfileIds) {
     payload.petProfileIds = payload.PetProfileIDs
   }
-  const res = await request<any>({
+  const res = await request<RawApiEnvelope>({
     endpoint: 'api/v1/bookings',
     method: 'POST',
     body: payload,
     requiresAuth: true,
     errorContext: 'Create Booking',
   })
-  const booking: Booking = res?.data?.booking ?? res?.data ?? res
+  const booking = unwrapEntity<Booking>(res?.data?.booking ?? res?.data ?? res)
   return booking
 }
 
@@ -1109,7 +1154,7 @@ export const getBookings = async (
   page = 1,
   limit = 10
 ): Promise<BookingsPaginatedResponse> => {
-  const res = await request<any>({
+  const res = await request<RawApiEnvelope>({
     endpoint: `api/v1/bookings/paginate?page=${page}&limit=${limit}`,
     method: 'GET',
     requiresAuth: true,
@@ -1144,14 +1189,13 @@ export const getBookings = async (
 export const getBookingById = async (
   bookingId: string
 ): Promise<FullBookingDetail> => {
-  const res = await request<any>({
+  const res = await request<RawApiEnvelope>({
     endpoint: `api/v1/bookings/${bookingId}`,
     method: 'GET',
     requiresAuth: true,
     errorContext: 'Get Booking By Id',
   })
-  const booking: FullBookingDetail =
-    res?.data?.booking ?? res?.data ?? res
+  const booking = unwrapEntity<FullBookingDetail>(res?.data?.booking ?? res?.data ?? res)
   return booking
 }
 
@@ -1236,24 +1280,18 @@ export const hostConfirmBooking = async (
 }
 
 export const getHostBookings = async (): Promise<BookingsResponse> => {
-  const res = await request<any>({
+  const res = await request<RawApiEnvelope>({
     endpoint: `api/v1/hosts/bookings/all`,
     method: 'GET',
     requiresAuth: true,
     errorContext: 'Get Host Bookings',
     cache: 'no-store',
   })
-  const bookings: Booking[] = Array.isArray(res?.data?.bookings)
-    ? res.data.bookings
-    : Array.isArray(res?.data)
-    ? res.data
-    : Array.isArray(res?.bookings)
-    ? res.bookings
-    : []
+  const bookings = unwrapList<Booking>(res?.data?.bookings, res?.data, res?.bookings)
   return {
     ...res,
     bookings,
-    data: res?.data ?? { bookings },
+    data: { bookings },
   }
 }
 
@@ -1261,7 +1299,7 @@ export const getHostBookingsPaginated = async (
   page = 1,
   limit = 20
 ): Promise<BookingsPaginatedResponse> => {
-  const res = await request<any>({
+  const res = await request<RawApiEnvelope>({
     endpoint: `api/v1/hosts/bookings/paginate?page=${page}&limit=${limit}`,
     method: 'GET',
     requiresAuth: true,
@@ -1294,7 +1332,7 @@ export const getHostBookingsPaginated = async (
 }
 
 export const completeBooking = async (bookingId: number): Promise<void> => {
-  await request<any>({
+  await request<RawApiEnvelope>({
     endpoint: `api/v1/hosts/bookings/${bookingId}/success`,
     method: 'PATCH',
     requiresAuth: true,
@@ -1305,14 +1343,13 @@ export const completeBooking = async (bookingId: number): Promise<void> => {
 export const getHostBookingById = async (
   bookingId: string
 ): Promise<HostBookingDetail> => {
-  const res = await request<any>({
+  const res = await request<RawApiEnvelope>({
     endpoint: `api/v1/hosts/bookings/${bookingId}`,
     method: 'GET',
     requiresAuth: true,
     errorContext: 'Get Host Booking By Id',
   })
-  const booking: HostBookingDetail =
-    res?.data?.booking ?? res?.data ?? res
+  const booking = unwrapEntity<HostBookingDetail>(res?.data?.booking ?? res?.data ?? res)
   return booking
 }
 
@@ -1321,7 +1358,7 @@ export const getHostPropertyBookings = async (
   page = 1,
   limit = 10
 ): Promise<BookingsPaginatedResponse> => {
-  const res = await request<any>({
+  const res = await request<RawApiEnvelope>({
     endpoint: `api/v1/hosts/properties/${propertyId}/bookings/paginate?page=${page}&limit=${limit}`,
     method: 'GET',
     requiresAuth: true,
@@ -1355,28 +1392,28 @@ export const getHostPropertyBookings = async (
 
 // --- Favorite Functions ---
 export const getFavoriteFolders = async (): Promise<FavoriteFoldersResponse> => {
-  const res = await request<any>({
+  const res = await request<RawApiEnvelope>({
     endpoint: 'api/v1/favorite-folders/all',
     method: 'GET',
     requiresAuth: true,
     errorContext: 'Get Favorite Folders',
     cache: 'no-store',
   })
-  const favoriteFolders: import('@/types').FavoriteFolder[] =
-    res?.data?.favoriteFolders ??
-    res?.favoriteFolders ??
-    (Array.isArray(res?.data) ? res.data : [])
+  const favoriteFolders = unwrapList<import('@/types').FavoriteFolder>(
+    res?.data?.favoriteFolders,
+    res?.favoriteFolders,
+    res?.data
+  )
   return {
     ...res,
     favoriteFolders,
-    data: res?.data ?? { favoriteFolders },
   }
 }
 
 export const getFavoriteFolderById = async (
   folderId: string | number
 ): Promise<FavoriteFolderDetail> => {
-  const response = await request<any>({
+  const response = await request<RawApiEnvelope>({
     endpoint: `api/v1/favorite-folders/${folderId}`,
     method: 'GET',
     requiresAuth: true,
@@ -1384,38 +1421,40 @@ export const getFavoriteFolderById = async (
     cache: 'no-store',
   })
 
-  const folderData = response?.data?.folder ?? response?.data ?? response
-  const rawProperties = Array.isArray(folderData?.properties) ? folderData.properties : []
+  const folderData = unwrapEntity<RawApiPayload>(response?.data?.folder ?? response?.data ?? response)
+  const rawProperties = unwrapList<Record<string, unknown>>(folderData?.properties)
 
   // Transform the simplified properties into full Property objects using real data from backend
   const transformedProperties: Property[] = rawProperties.map(
-    (favProperty: any) => {
+    (favProperty: Record<string, unknown>) => {
       const minPrice = Number(favProperty.minPrice || 0)
       const avgRating = Number(favProperty.avgRating || 0)
       const reviewCount = Number(favProperty.reviewCount || 0)
+      const imgs = Array.isArray(favProperty.images) ? favProperty.images : []
+      const firstImg = imgs[0] as { filePath?: string } | undefined
       const imagePath =
-        favProperty.firstImage ||
-        (Array.isArray(favProperty.images) && favProperty.images[0]?.filePath) ||
+        (typeof favProperty.firstImage === 'string' && favProperty.firstImage) ||
+        firstImg?.filePath ||
         ''
 
       return {
-        id: favProperty.id,
-        title: favProperty.title || '',
-        province: favProperty.province || '',
-        description: favProperty.description || '',
-        district: favProperty.district || '',
-        country: favProperty.country || 'Thailand',
-        latitude: favProperty.latitude || '0',
-        longitude: favProperty.longitude || '0',
-        zipcode: favProperty.zipcode || '',
-        isActive: favProperty.isActive !== undefined ? favProperty.isActive : true,
+        id: Number(favProperty.id),
+        title: String(favProperty.title || ''),
+        province: String(favProperty.province || ''),
+        description: String(favProperty.description || ''),
+        district: String(favProperty.district || ''),
+        country: String(favProperty.country || 'Thailand'),
+        latitude: String(favProperty.latitude || '0'),
+        longitude: String(favProperty.longitude || '0'),
+        zipcode: String(favProperty.zipcode || ''),
+        isActive: favProperty.isActive !== undefined ? Boolean(favProperty.isActive) : true,
         isFavorite: true,
         avgRating,
         reviewCount,
-        hostId: favProperty.hostId || 0,
-        propertyTypeId: favProperty.propertyTypeId || 0,
-        createdAt: favProperty.createdAt || '',
-        updatedAt: favProperty.updatedAt || '',
+        hostId: Number(favProperty.hostId || 0),
+        propertyTypeId: Number(favProperty.propertyTypeId || 0),
+        createdAt: String(favProperty.createdAt || ''),
+        updatedAt: String(favProperty.updatedAt || ''),
         images: imagePath
           ? [
               {
@@ -1428,17 +1467,17 @@ export const getFavoriteFolderById = async (
               },
             ]
           : [],
-        pets: Array.isArray(favProperty.pets) ? favProperty.pets : [],
+        pets: Array.isArray(favProperty.pets) ? (favProperty.pets as Property['pets']) : [],
         roomCategories:
           minPrice > 0
-            ? ([
+            ? [
                 {
                   id: 0,
                   name: 'Standard',
                   totalRoom: 1,
                   numberOfPets: 1,
                   basePrice: minPrice,
-                  propertyId: favProperty.id,
+                  propertyId: Number(favProperty.id),
                   isAvailable: true,
                   isCapacityInsufficient: false,
                   isBooked: false,
@@ -1448,27 +1487,27 @@ export const getFavoriteFolderById = async (
                     totalPrice: minPrice,
                     dates: [],
                   },
-                  pets: favProperty.pets || [],
-                } as any,
-              ] as any)
+                  pets: (Array.isArray(favProperty.pets) ? favProperty.pets : []) as RoomCategories['pets'],
+                } as unknown as RoomCategories,
+              ]
             : [],
-      }
+      } as Property
     }
   )
 
   const firstPropertyImage =
-    folderData.firstPropertyImage ||
+    String(folderData.firstPropertyImage || '') ||
     (transformedProperties.length > 0 && transformedProperties[0].images.length > 0
       ? transformedProperties[0].images[0].filePath
       : '')
 
   return {
     ...folderData,
-    id: folderData.id,
-    name: folderData.name || '',
+    id: Number(folderData.id ?? folderId),
+    name: String(folderData.name || ''),
     propertyCount: transformedProperties.length,
     firstPropertyImage,
-    createdAt: folderData.createdAt || '',
+    createdAt: String(folderData.createdAt || ''),
     properties: transformedProperties,
   }
 }
@@ -1478,7 +1517,7 @@ export const addFavorite = async (data: {
   folderId?: number
   folderName?: string
 }): Promise<void> => {
-  await request<any>({
+  await request<RawApiEnvelope>({
     endpoint: 'api/v1/favorite-folders',
     method: 'POST',
     body: data,
@@ -1488,7 +1527,7 @@ export const addFavorite = async (data: {
 }
 
 export const createFavoriteFolder = async (name: string): Promise<void> => {
-  await request<any>({
+  await request<RawApiEnvelope>({
     endpoint: 'api/v1/favorite-folders',
     method: 'POST',
     body: { folderName: name },
@@ -1498,7 +1537,7 @@ export const createFavoriteFolder = async (name: string): Promise<void> => {
 }
 
 export const deleteFavoriteFolder = async (folderId: string | number): Promise<void> => {
-  await request<any>({
+  await request<RawApiEnvelope>({
     endpoint: `api/v1/favorite-folders/${folderId}`,
     method: 'DELETE',
     requiresAuth: true,
@@ -1510,7 +1549,7 @@ export const renameFavoriteFolder = async (
   folderId: string | number,
   name: string
 ): Promise<void> => {
-  await request<any>({
+  await request<RawApiEnvelope>({
     endpoint: `api/v1/favorite-folders/${folderId}`,
     method: 'PUT',
     body: { name },
@@ -1520,7 +1559,7 @@ export const renameFavoriteFolder = async (
 }
 
 export const deleteFavoriteProperty = async (propertyId: number): Promise<void> => {
-  await request<any>({
+  await request<RawApiEnvelope>({
     endpoint: `api/v1/favorite-properties/${propertyId}`,
     method: 'DELETE',
     requiresAuth: true,
@@ -1540,14 +1579,13 @@ export const submitReview = async (
     const compressedImages = await compressImagesToWebP(data.images)
     compressedImages.forEach((img) => formData.append('images', img))
   }
-  const res = await request<any>({
+  await request<RawApiEnvelope>({
     endpoint: `api/v1/bookings/${bookingId}/review`,
     method: 'POST',
     body: formData,
     requiresAuth: true,
     errorContext: 'Submit Review',
   })
-  return res?.data ?? res
 }
 
 export const submitBookingReview = submitReview
@@ -1556,25 +1594,30 @@ export const replyToBookingReview = async (
   bookingId: string | number,
   reply: string
 ): Promise<{ hostReply?: string; hostRepliedAt?: string } | undefined> => {
-  const res = await request<any>({
+  const res = await request<RawApiEnvelope>({
     endpoint: `api/v1/hosts/bookings/${bookingId}/review-reply`,
     method: 'POST',
     body: { hostReply: reply },
     requiresAuth: true,
     errorContext: 'Reply to Booking Review',
   })
-  return res?.data ?? res
+  return unwrapEntity<{ hostReply?: string; hostRepliedAt?: string } | undefined>(res?.data ?? res)
 }
 
 // --- Notification Functions ---
 export const getNotifications = async (): Promise<NotificationsResponse> => {
-  const res = await request<any>({
+  const res = await request<RawApiEnvelope>({
     endpoint: 'api/v1/notifications',
     method: 'GET',
     requiresAuth: true,
     errorContext: 'Get Notifications',
   })
-  const notifs = res?.data?.notifications ?? res?.notifications ?? (Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [])
+  const notifs = unwrapList<import('@/types').ServerNotification>(
+    res?.data?.notifications,
+    res?.notifications,
+    res?.data,
+    res
+  )
   return { notifications: notifs }
 }
 
@@ -1625,18 +1668,20 @@ export const moveFavorite = async (data: {
 
 // --- Report Functions ---
 export const getReportCategories = async (type: string): Promise<ReportCategoriesResponse> => {
-  const res = await request<any>({
+  const res = await request<RawApiEnvelope>({
     endpoint: `api/v1/report-categories?type=${type}`,
     method: 'GET',
     requiresAuth: true,
     errorContext: 'Get Report Categories',
   })
-  const reportCategories: import('@/types').ReportCategory[] =
-    res?.data?.reportCategories ?? res?.reportCategories ?? []
+  const reportCategories = unwrapList<import('@/types').ReportCategory>(
+    res?.data?.reportCategories,
+    res?.reportCategories
+  )
   return {
     ...res,
     reportCategories,
-    data: res?.data ?? { reportCategories },
+    data: { reportCategories },
   }
 }
 
@@ -1725,13 +1770,13 @@ export interface AdminDashboardData {
 }
 
 export const getAdminDashboard = async (): Promise<AdminDashboardData> => {
-  const res = await request<any>({
+  const res = await request<RawApiEnvelope>({
     endpoint: 'api/v1/admin/dashboard',
     method: 'GET',
     requiresAuth: true,
     errorContext: 'Admin Dashboard',
   })
-  return res?.data ?? res
+  return unwrapEntity<AdminDashboardData>(res?.data ?? res)
 }
 
 // --- Reporter: Report Functions ---
@@ -1742,20 +1787,18 @@ export const getMyReports = async (params?: {
   const query = new URLSearchParams()
   if (params?.page) query.set('page', String(params.page))
   if (params?.limit) query.set('limit', String(params.limit))
-  const res = await request<any>({
+  const res = await request<RawApiEnvelope>({
     endpoint: `api/v1/reports/me/paginate?${query}`,
     method: 'GET',
     requiresAuth: true,
     errorContext: 'Get My Reports',
   })
-  const rows = Array.isArray(res?.data)
-    ? res.data
-    : Array.isArray(res?.reports)
-    ? res.reports
-    : Array.isArray(res?.data?.reports)
-    ? res.data.reports
-    : []
-  const pagination = res?.pagination || {}
+  const rows = unwrapList<import('@/types/report').ReporterReportSummary>(
+    res?.data,
+    res?.reports,
+    res?.data?.reports
+  )
+  const pagination: Partial<NonNullable<RawApiPayload['pagination']>> = res?.pagination || {}
   return {
     data: rows,
     totalRows: pagination.totalRows ?? res?.totalRows ?? rows.length,
@@ -1764,20 +1807,25 @@ export const getMyReports = async (params?: {
     limit: pagination.limit ?? res?.limit ?? params?.limit ?? 10,
     orderBy: res?.orderBy ?? 'createdAt',
     sort: res?.sort ?? 'desc',
-    attributes: res?.attributes ?? { type: 'all' },
+    attributes: {
+      ...(res?.attributes ?? {}),
+      type: typeof res?.attributes?.type === 'string' ? res.attributes.type : 'all',
+    },
   }
 }
 
 export const getMyReportById = async (
   id: number
 ): Promise<import('@/types/report').ReporterReportDetail> => {
-  const res = await request<any>({
+  const res = await request<RawApiEnvelope>({
     endpoint: `api/v1/reports/me/${id}`,
     method: 'GET',
     requiresAuth: true,
     errorContext: 'Get Report Detail',
   })
-  return res?.data?.report ?? res?.data ?? res?.report ?? res
+  return unwrapEntity<import('@/types/report').ReporterReportDetail>(
+    res?.data?.report ?? res?.data ?? res?.report ?? res
+  )
 }
 
 // --- Admin: Report Functions ---
@@ -1796,19 +1844,17 @@ export const getAdminReports = async (params?: {
   if (params?.limit) query.set('limit', String(params.limit))
   if (params?.orderBy) query.set('orderBy', params.orderBy)
   if (params?.sort) query.set('sort', params.sort)
-  const res = await request<any>({
+  const res = await request<RawApiEnvelope>({
     endpoint: `api/v1/admin/reports/paginate?${query}`,
     requiresAuth: true,
     errorContext: 'Admin Reports',
   })
-  const rows = Array.isArray(res?.data)
-    ? res.data
-    : Array.isArray(res?.reports)
-    ? res.reports
-    : Array.isArray(res?.data?.reports)
-    ? res.data.reports
-    : []
-  const pagination = res?.pagination || {}
+  const rows = unwrapList<import('@/types/adminReport').AdminReportSummary>(
+    res?.data,
+    res?.reports,
+    res?.data?.reports
+  )
+  const pagination: Partial<NonNullable<RawApiPayload['pagination']>> = res?.pagination || {}
   return {
     data: rows,
     totalRows: pagination.totalRows ?? res?.totalRows ?? rows.length,
@@ -1817,21 +1863,22 @@ export const getAdminReports = async (params?: {
     limit: pagination.limit ?? res?.limit ?? params?.limit ?? 10,
     orderBy: res?.orderBy ?? params?.orderBy ?? 'createdAt',
     sort: res?.sort ?? params?.sort ?? 'desc',
-    attributes: res?.attributes ?? {
-      type: params?.type ?? 'all',
-      status: params?.status ?? 'all',
+    attributes: {
+      ...(res?.attributes ?? {}),
+      type: typeof res?.attributes?.type === 'string' ? res.attributes.type : (params?.type ?? 'all'),
+      status: typeof res?.attributes?.status === 'string' ? res.attributes.status : (params?.status ?? 'all'),
       pendingCount: res?.attributes?.pendingCount,
     },
   }
 }
 
 export const getAdminReportById = async (id: number): Promise<AdminReportDetail> => {
-  const res = await request<any>({
+  const res = await request<RawApiEnvelope>({
     endpoint: `api/v1/admin/reports/${id}`,
     requiresAuth: true,
     errorContext: 'Admin Report Detail',
   })
-  return res?.data?.report ?? res?.data ?? res?.report ?? res
+  return unwrapEntity<AdminReportDetail>(res?.data?.report ?? res?.data ?? res?.report ?? res)
 }
 
 export const takeReportAction = (
@@ -1862,27 +1909,26 @@ export const getAdminVerifications = async (params?: {
   if (params?.limit) query.set('limit', String(params.limit))
   if (params?.orderBy) query.set('orderBy', params.orderBy)
   if (params?.sort) query.set('sort', params.sort)
-  const res = await request<any>({
+  const res = await request<RawApiEnvelope>({
     endpoint: `api/v1/admin/user-verifications/paginate?${query}`,
     requiresAuth: true,
     errorContext: 'Admin Verifications',
   })
-  const rows = Array.isArray(res?.data)
-    ? res.data
-    : Array.isArray(res?.verifications)
-    ? res.verifications
-    : Array.isArray(res?.data?.verifications)
-    ? res.data.verifications
-    : []
-  const pagination = res?.pagination || {}
+  const rows = unwrapList<import('@/types/adminVerification').AdminVerificationSummary>(
+    res?.data,
+    res?.verifications,
+    res?.data?.verifications
+  )
+  const pagination: Partial<NonNullable<RawApiPayload['pagination']>> = res?.pagination || {}
   return {
     data: rows,
     totalRows: pagination.totalRows ?? res?.totalRows ?? rows.length,
     totalPages: pagination.totalPages ?? res?.totalPages ?? (rows.length > 0 ? 1 : 0),
     page: pagination.page ?? res?.page ?? params?.page ?? 1,
     limit: pagination.limit ?? res?.limit ?? params?.limit ?? 10,
-    attributes: res?.attributes ?? {
-      status: params?.status ?? 'all',
+    attributes: {
+      ...(res?.attributes ?? {}),
+      status: typeof res?.attributes?.status === 'string' ? res.attributes.status : (params?.status ?? 'all'),
       pendingCount: res?.attributes?.pendingCount,
       approvedCount: res?.attributes?.approvedCount,
       rejectedCount: res?.attributes?.rejectedCount,
@@ -1899,19 +1945,17 @@ export const getAdminActionLogs = async (params?: {
   if (params?.page) query.set('page', String(params.page))
   if (params?.limit) query.set('limit', String(params.limit))
   if (params?.action) query.set('action', params.action)
-  const res = await request<any>({
+  const res = await request<RawApiEnvelope>({
     endpoint: `api/v1/admin/action-logs/paginate?${query}`,
     requiresAuth: true,
     errorContext: 'Admin Action Logs',
   })
-  const rows = Array.isArray(res?.data)
-    ? res.data
-    : Array.isArray(res?.actionLogs)
-    ? res.actionLogs
-    : Array.isArray(res?.data?.actionLogs)
-    ? res.data.actionLogs
-    : []
-  const pagination = res?.pagination || {}
+  const rows = unwrapList<import('@/types/adminActionLog').AdminActionLog>(
+    res?.data,
+    res?.actionLogs,
+    res?.data?.actionLogs
+  )
+  const pagination: Partial<NonNullable<RawApiPayload['pagination']>> = res?.pagination || {}
   return {
     data: rows,
     totalRows: pagination.totalRows ?? res?.totalRows ?? rows.length,
@@ -1926,13 +1970,14 @@ export const getAdminActionLogs = async (params?: {
 export const getAdminVerificationById = async (
   id: number
 ): Promise<{ code: string; message: string; verification: AdminVerificationDetail }> => {
-  const res = await request<any>({
+  const res = await request<RawApiEnvelope>({
     endpoint: `api/v1/admin/user-verifications/${id}`,
     requiresAuth: true,
     errorContext: 'Admin Verification Detail',
   })
-  const verification =
+  const verification = unwrapEntity<AdminVerificationDetail>(
     res?.data?.verification ?? res?.verification ?? res?.data ?? res
+  )
   return {
     code: res?.code ?? 'S-0000',
     message: res?.message ?? 'Success',
@@ -1961,24 +2006,24 @@ export const rejectVerification = (id: number, rejectDescription: string): Promi
 
 // --- Admin ML Inspector Functions ---
 export const getAdminMlStatus = async (): Promise<MlStatusResponse> => {
-  const res = await request<any>({
+  const res = await request<RawApiEnvelope>({
     endpoint: 'api/v1/admin/ml/status',
     method: 'GET',
     requiresAuth: true,
     errorContext: 'Get Admin ML Status',
     cache: 'no-store',
   })
-  return (res?.data ?? res) as MlStatusResponse
+  return unwrapEntity<MlStatusResponse>(res?.data ?? res)
 }
 
 export const refreshAdminMlCache = async (): Promise<MlRefreshResponse> => {
-  const res = await request<any>({
+  const res = await request<RawApiEnvelope>({
     endpoint: 'api/v1/admin/ml/refresh',
     method: 'POST',
     requiresAuth: true,
     errorContext: 'Refresh Admin ML Cache',
   })
-  return (res?.data ?? res) as MlRefreshResponse
+  return unwrapEntity<MlRefreshResponse>(res?.data ?? res)
 }
 
 export interface AdminMlInspectParams {
@@ -2038,7 +2083,7 @@ export const getAdminMlInspect = async (
     endpoint = `api/v1/properties/recommend?${query.toString()}`
   }
 
-  const res = await request<any>({
+  const res = await request<RawApiEnvelope>({
     endpoint,
     method: 'GET',
     requiresAuth: true,
@@ -2069,7 +2114,7 @@ export const searchAdminMlUsers = async (
     q: q.trim(),
     limit: String(Math.min(50, Math.max(1, limit))),
   })
-  const res = await request<any>({
+  const res = await request<RawApiEnvelope>({
     endpoint: `api/v1/admin/ml/users/search?${query.toString()}`,
     method: 'GET',
     requiresAuth: true,
@@ -2090,7 +2135,7 @@ export const searchAdminMlProperties = async (
     q: q.trim(),
     limit: String(Math.min(50, Math.max(1, limit))),
   })
-  const res = await request<any>({
+  const res = await request<RawApiEnvelope>({
     endpoint: `api/v1/admin/ml/properties/search?${query.toString()}`,
     method: 'GET',
     requiresAuth: true,
@@ -2132,21 +2177,15 @@ export const getProvinces = async (q?: string): Promise<ProvinceOption[]> => {
     : 'api/v1/locations/provinces'
 
   try {
-    const res = await request<any>({
+    const res = await request<RawApiEnvelope>({
       endpoint,
       method: 'GET',
       errorContext: 'Get Provinces',
     })
-    const rows = Array.isArray(res?.data)
-      ? res.data
-      : Array.isArray(res?.provinces)
-      ? res.provinces
-      : Array.isArray(res)
-      ? res
-      : []
+    const rows = unwrapList<Record<string, unknown>>(res?.data, res?.provinces, res)
 
     if (rows.length > 0) {
-      return rows.map((row: any, idx: number) => ({
+      return rows.map((row, idx) => ({
         id: Number(row.id ?? row.code ?? idx + 1),
         code: String(row.code ?? row.id ?? idx + 1),
         nameEn: String(row.nameEn ?? row.name_en ?? ''),

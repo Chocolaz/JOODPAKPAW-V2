@@ -154,7 +154,7 @@ export default function EditPetProfileForm({
   }
 
   const validateForm = () => {
-    let newErrors: typeof errors = {}
+    const newErrors: typeof errors = {}
     let isValid = true
 
     if (!formData.name.trim()) {
