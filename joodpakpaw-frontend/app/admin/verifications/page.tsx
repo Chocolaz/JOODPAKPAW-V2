@@ -386,14 +386,14 @@ function VerificationPanel({
                           setRejecting(false)
                           setRejectReason('')
                         }}
-                        className="py-2.5 rounded-lg border border-gray-200 bg-white text-gray-600 text-sm font-semibold hover:bg-gray-50 transition-all cursor-pointer"
+                        className="py-2.5 rounded-lg border border-gray-200 bg-white text-gray-600 text-sm font-semibold hover:bg-gray-50 transition-colors cursor-pointer"
                       >
                         Cancel
                       </button>
                       <button
                         onClick={handleReject}
                         disabled={acting || !rejectReason.trim()}
-                        className="flex items-center justify-center gap-2 py-2.5 rounded-lg bg-red-600 text-white text-sm font-semibold hover:bg-red-700 disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer"
+                        className="flex items-center justify-center gap-2 py-2.5 rounded-lg bg-red-600 text-white text-sm font-semibold hover:bg-red-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
                       >
                         {acting ? (
                           <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
@@ -409,7 +409,7 @@ function VerificationPanel({
                     <button
                       onClick={handleApprove}
                       disabled={acting}
-                      className="flex items-center justify-center gap-2 py-3 rounded-lg bg-deep-teal text-white text-sm font-semibold hover:bg-deep-teal/90 disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer"
+                      className="flex items-center justify-center gap-2 py-3 rounded-lg bg-deep-teal text-white text-sm font-semibold hover:bg-deep-teal/90 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
                     >
                       {acting ? (
                         <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
@@ -421,7 +421,7 @@ function VerificationPanel({
                     <button
                       onClick={() => setRejecting(true)}
                       disabled={acting}
-                      className="flex items-center justify-center gap-2 py-3 rounded-lg border border-gray-200 text-gray-700 text-sm font-semibold hover:bg-gray-50 hover:border-gray-300 disabled:opacity-40 disabled:cursor-not-allowed transition-all cursor-pointer"
+                      className="flex items-center justify-center gap-2 py-3 rounded-lg border border-gray-200 text-gray-700 text-sm font-semibold hover:bg-gray-50 hover:border-gray-300 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
                     >
                       <XCircle className="w-4 h-4" />
                       Reject
@@ -588,7 +588,7 @@ export default function AdminVerificationsPage() {
             <button
               key={tab.key}
               onClick={() => setStatus(tab.key)}
-              className={`px-3.5 py-1.5 rounded-lg text-sm font-medium transition-all duration-150 cursor-pointer ${
+              className={`px-3.5 py-1.5 rounded-lg text-sm font-medium transition-colors duration-150 cursor-pointer ${
                 active
                   ? tab.key === 'all'
                     ? 'bg-gray-900 text-white'

@@ -43,7 +43,7 @@ export function RejectedView({
       )}
       <button
         onClick={onResubmit}
-        className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-deep-teal text-white text-sm font-semibold hover:bg-deep-teal/90 active:scale-95 transition-all duration-150"
+        className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-deep-teal text-white text-sm font-semibold hover:bg-deep-teal/90 active:scale-95 transition-transform duration-150"
       >
         <RefreshCw className="w-4 h-4" />
         Resubmit Verification

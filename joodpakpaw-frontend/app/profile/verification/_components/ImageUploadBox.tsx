@@ -36,7 +36,7 @@ export function ImageUploadBox({
       <button
         type="button"
         onClick={() => inputRef.current?.click()}
-        className="relative w-full aspect-[4/3] rounded-[20px] border-2 border-dashed border-gray-200 hover:border-accent-orange bg-gray-50 hover:bg-accent-orange/5 transition-all duration-200 overflow-hidden group"
+        className="relative w-full aspect-[4/3] rounded-[20px] border-2 border-dashed border-gray-200 hover:border-accent-orange bg-gray-50 hover:bg-accent-orange/5 transition-colors duration-200 overflow-hidden group"
       >
         {preview ? (
           <>

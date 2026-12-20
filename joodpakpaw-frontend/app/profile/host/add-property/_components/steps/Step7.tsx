@@ -173,9 +173,10 @@ export function Step7({ onBack }: { onBack: () => void }) {
       <div className="w-full overflow-y-auto modern-scrollbar max-h-[58vh] pb-24">
         <div className="space-y-4">
           {sections.map(({ title, editStep, isComplete, content }) => (
-            <section
+            <button
               key={title}
-              className="bg-white rounded-2xl border border-border px-5 py-4 cursor-pointer hover:border-deep-teal/40 transition-colors group"
+              type="button"
+              className="w-full text-left bg-white rounded-2xl border border-border px-5 py-4 cursor-pointer hover:border-deep-teal/40 transition-colors group"
               onClick={() =>
                 router.push(`/profile/host/add-property/${editStep}`)
               }
@@ -192,7 +193,7 @@ export function Step7({ onBack }: { onBack: () => void }) {
                 <Pencil className="w-3.5 h-3.5 text-neutral-gray group-hover:text-deep-teal transition-colors shrink-0" />
               </div>
               {content}
-            </section>
+            </button>
           ))}
         </div>
       </div>

@@ -311,7 +311,7 @@ export function PropertyCard({
 
         {/* Top-left Pet Policy Chip */}
         {showPetPolicyChip && petPolicy && (
-          <div className="pointer-events-none absolute top-2.5 left-2.5 px-2.5 py-1 bg-white/95 backdrop-blur-xs rounded-full text-xs font-medium text-deep-teal shadow-sm">
+          <div className="pointer-events-none absolute top-2.5 left-2.5 px-2.5 py-1 bg-white rounded-full text-xs font-medium text-deep-teal shadow-sm">
             {petPolicy}
           </div>
         )}

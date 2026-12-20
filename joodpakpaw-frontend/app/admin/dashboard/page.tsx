@@ -68,7 +68,7 @@ function StatCard({
 
   const inner = (
     <div
-      className={`rounded-xl border p-5 flex flex-col gap-3 transition-all ${
+      className={`rounded-xl border p-5 flex flex-col gap-3 transition-colors ${
         href ? 'hover:shadow-md hover:border-gray-300 cursor-pointer' : ''
       } ${accent ? 'bg-gray-50 border-gray-200' : 'bg-white border-gray-100'}`}
     >

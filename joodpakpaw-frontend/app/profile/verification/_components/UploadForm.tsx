@@ -97,7 +97,7 @@ export function UploadForm({
         <button
           onClick={handleSubmit}
           disabled={!canSubmit}
-          className="w-full py-3.5 rounded-full bg-accent-orange text-white text-sm font-semibold hover:bg-accent-orange/90 active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed transition-all duration-150 flex items-center justify-center gap-2"
+          className="w-full py-3.5 rounded-full bg-accent-orange text-white text-sm font-semibold hover:bg-accent-orange/90 active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed transition-transform duration-150 flex items-center justify-center gap-2"
         >
           {submitting ? (
             <>

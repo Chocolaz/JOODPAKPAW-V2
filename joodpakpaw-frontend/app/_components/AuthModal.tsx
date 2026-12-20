@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { X, ArrowLeft } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -524,10 +524,24 @@ const BACK_STEPS: Partial<Record<AuthModalStep, AuthModalStep>> = {
 export function AuthModal({ isOpen, step, options, onClose, onStepChange }: AuthModalProps) {
   const backStep = BACK_STEPS[step]
 
+  useEffect(() => {
+    if (!isOpen) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [isOpen, onClose])
+
   return (
     <AnimatePresence>
       {isOpen && (
-        <div className="fixed inset-0 z-50">
+        <div
+          className="fixed inset-0 z-50"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Authentication dialog"
+        >
           <motion.div
             className="absolute inset-0 bg-black/60"
             initial={{ opacity: 0 }}
@@ -556,8 +570,10 @@ export function AuthModal({ isOpen, step, options, onClose, onStepChange }: Auth
               <div className="relative flex items-center justify-between px-4 sm:px-5 pt-4 shrink-0">
                 {backStep ? (
                   <button
+                    type="button"
+                    aria-label="Go back"
                     onClick={() => onStepChange(backStep)}
-                    className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-100 text-neutral-gray transition"
+                    className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-100 text-neutral-gray transition-colors"
                   >
                     <ArrowLeft className="w-4 h-4" />
                   </button>
@@ -565,8 +581,10 @@ export function AuthModal({ isOpen, step, options, onClose, onStepChange }: Auth
                   <div className="w-8" />
                 )}
                 <button
+                  type="button"
+                  aria-label="Close modal"
                   onClick={onClose}
-                  className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-100 text-neutral-gray transition"
+                  className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-100 text-neutral-gray transition-colors"
                 >
                   <X className="w-4 h-4" />
                 </button>

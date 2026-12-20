@@ -237,7 +237,7 @@ export default function ReviewSection({
           {activeRating > 0 && (
             <span
               className={cn(
-                'text-sm font-medium transition-all',
+                'text-sm font-medium transition-colors',
                 activeRating >= 4
                   ? 'text-positive-green'
                   : activeRating >= 3

@@ -147,7 +147,7 @@ export function IntroView({ onStart }: { onStart: () => void }) {
       <button
         onClick={onStart}
         disabled={!acceptPDPA}
-        className="w-full py-3.5 rounded-full bg-accent-orange text-white text-sm font-semibold hover:bg-accent-orange/90 active:scale-[0.98] transition-all duration-150 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+        className="w-full py-3.5 rounded-full bg-accent-orange text-white text-sm font-semibold hover:bg-accent-orange/90 active:scale-[0.98] transition-transform duration-150 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
       >
         Get Started
         <ChevronRight className="w-4 h-4" />

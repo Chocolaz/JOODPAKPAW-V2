@@ -138,14 +138,14 @@ export function ImageManager({
     <div key={key} className={`relative ${gridMode ? 'w-full' : 'flex-none w-32'} aspect-[4/3] rounded-xl overflow-hidden shadow-sm border border-gray-100`}>
       <Image src={src} alt="" fill unoptimized={unoptimized} className="object-cover" />
       {isCover && (
-        <span className="absolute bottom-1.5 left-1.5 text-[10px] font-semibold bg-black/50 text-white px-1.5 py-0.5 rounded-md backdrop-blur-sm">
+        <span className="absolute bottom-1.5 left-1.5 text-[10px] font-semibold bg-black/50 text-white px-1.5 py-0.5 rounded-md">
           Cover
         </span>
       )}
       <button
         type="button"
         onClick={onRemove}
-        className="absolute top-1.5 right-1.5 w-6 h-6 flex items-center justify-center rounded-full bg-black/50 hover:bg-black/70 backdrop-blur-sm transition-colors"
+        className="absolute top-1.5 right-1.5 w-6 h-6 flex items-center justify-center rounded-full bg-black/50 hover:bg-black/70 transition-colors"
       >
         <X className="w-3.5 h-3.5 text-white" />
       </button>
@@ -173,7 +173,7 @@ export function ImageManager({
         {showEmptyZone && (
           <div
             onClick={triggerUpload}
-            className="flex flex-col items-center justify-center w-full aspect-[4/3] max-w-sm mx-auto border-2 border-dashed border-gray-200 rounded-2xl cursor-pointer hover:border-deep-teal/40 hover:bg-teal-50/30 transition-all bg-white"
+            className="flex flex-col items-center justify-center w-full aspect-[4/3] max-w-sm mx-auto border-2 border-dashed border-gray-200 rounded-2xl cursor-pointer hover:border-deep-teal/40 hover:bg-teal-50/30 transition-colors bg-white"
           >
             <Image
               src={assetPath('/graphics/steps/add-photo.svg')}
@@ -213,7 +213,7 @@ export function ImageManager({
             {totalImages < maxFiles && (
               <div
                 onClick={triggerUpload}
-                className={`${layout === 'grid' ? 'w-full' : 'flex-none w-32'} aspect-[4/3] flex flex-col items-center justify-center gap-1 border-2 border-dashed border-gray-200 rounded-xl cursor-pointer hover:border-deep-teal/40 hover:bg-teal-50/30 transition-all bg-white`}
+                className={`${layout === 'grid' ? 'w-full' : 'flex-none w-32'} aspect-[4/3] flex flex-col items-center justify-center gap-1 border-2 border-dashed border-gray-200 rounded-xl cursor-pointer hover:border-deep-teal/40 hover:bg-teal-50/30 transition-colors bg-white`}
               >
                 <ImagePlus className="w-6 h-6 text-gray-400" />
                 <span className="text-xs text-gray-400">Add more</span>
@@ -226,7 +226,7 @@ export function ImageManager({
         {renderAsGridAddButton && totalImages === 0 && (
           <div
             onClick={triggerUpload}
-            className="flex-none w-32 aspect-[4/3] flex flex-col items-center justify-center gap-1 border-2 border-dashed border-gray-200 rounded-xl cursor-pointer hover:border-deep-teal/40 hover:bg-teal-50/30 transition-all bg-white"
+            className="flex-none w-32 aspect-[4/3] flex flex-col items-center justify-center gap-1 border-2 border-dashed border-gray-200 rounded-xl cursor-pointer hover:border-deep-teal/40 hover:bg-teal-50/30 transition-colors bg-white"
           >
             <Plus className="w-6 h-6 text-gray-400" />
             <span className="text-xs text-gray-400">Add photos</span>
@@ -238,7 +238,7 @@ export function ImageManager({
           <div className="mt-3">
             <div className="w-full bg-gray-100 rounded-full h-0.5">
               <div
-                className="bg-deep-teal h-0.5 rounded-full transition-all duration-300"
+                className="bg-deep-teal h-0.5 rounded-full transition-transform duration-300"
                 style={{ width: `${(totalImages / maxFiles) * 100}%` }}
               />
             </div>

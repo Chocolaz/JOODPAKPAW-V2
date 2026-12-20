@@ -237,9 +237,9 @@ export default function BookingDetailDisplay({
         <div className="bg-white rounded-2xl p-4 shadow-sm border border-border space-y-2">
           <div className="flex items-center gap-2 text-deep-teal">
             <ClipboardList className="w-4 h-4" />
-            <h4 className="text-xs font-semibold text-deep-teal">
+            <p className="text-xs font-semibold text-deep-teal">
               Special care instructions & notes
-            </h4>
+            </p>
           </div>
           <p className="text-xs text-foreground/90 whitespace-pre-line leading-relaxed bg-off-white/50 p-3 rounded-xl border border-border/60">
             {bookingDetails.guestNote}
@@ -252,9 +252,9 @@ export default function BookingDetailDisplay({
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2 text-deep-teal">
             <Receipt className="w-4 h-4" />
-            <h4 className="text-xs font-semibold text-deep-teal">
+            <p className="text-xs font-semibold text-deep-teal">
               Payment transfer slip
-            </h4>
+            </p>
           </div>
           {resolvedSlipUrl && (
             <span className="text-[11px] font-medium text-deep-teal bg-deep-teal/10 px-2 py-0.5 rounded-full">
@@ -326,9 +326,9 @@ export default function BookingDetailDisplay({
         <div className="bg-white rounded-2xl p-4 shadow-sm border border-border space-y-3">
           <div className="flex items-center gap-2">
             <PawPrint className="w-4 h-4 text-accent-orange" />
-            <h4 className="text-xs font-semibold text-neutral-gray">
+            <p className="text-xs font-semibold text-neutral-gray">
               Pets
-            </h4>
+            </p>
           </div>
 
           <div className="flex flex-wrap gap-2">
@@ -368,9 +368,9 @@ export default function BookingDetailDisplay({
 
       {/* Rooms & pricing card */}
       <div className="bg-white rounded-2xl p-4 shadow-sm border border-border space-y-4">
-        <h4 className="text-xs font-semibold text-neutral-gray">
+        <p className="text-xs font-semibold text-neutral-gray">
           Rooms & pricing
-        </h4>
+        </p>
 
         <div className="space-y-2.5">
           {priceSummary.breakdown.map((item, index) => (
@@ -424,7 +424,7 @@ export default function BookingDetailDisplay({
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={() => setIsSlipModalOpen(false)}
-              className="fixed inset-0 bg-black/60 backdrop-blur-sm"
+              className="fixed inset-0 bg-black/60"
             />
             <motion.div
               initial={{ opacity: 0, scale: 0.95 }}

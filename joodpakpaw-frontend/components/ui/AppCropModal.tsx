@@ -152,7 +152,7 @@ export function AppCropModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="crop-modal-title"
-      className="fixed inset-0 z-[99999] flex flex-col bg-stone-950/95 backdrop-blur-md text-stone-100 select-none animate-in fade-in duration-200"
+      className="fixed inset-0 z-[99999] flex flex-col bg-stone-950 text-stone-100 select-none animate-in fade-in duration-200"
     >
       {/* Top Header Bar */}
       <header className="flex items-center justify-between px-4 sm:px-6 py-3.5 border-b border-stone-800/80 shrink-0">
@@ -179,7 +179,7 @@ export function AppCropModal({
           type="button"
           onClick={handleApplyCrop}
           disabled={isProcessing}
-          className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 active:bg-amber-600 text-stone-950 font-semibold text-sm transition-all shadow-sm shadow-amber-500/20 disabled:opacity-50"
+          className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 active:bg-amber-600 text-stone-950 font-semibold text-sm transition-shadow shadow-sm shadow-amber-500/20 disabled:opacity-50"
         >
           <Check className="w-4 h-4" />
           <span>{isProcessing ? 'Saving...' : 'Apply'}</span>

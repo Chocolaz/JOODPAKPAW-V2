@@ -132,7 +132,7 @@ export default function HostProfilePage() {
 
       {/* Owner preview banner */}
       {isOwner && (
-        <div className="fixed top-4 right-4 z-10 md:left-1/2 md:right-auto md:-translate-x-1/2 flex items-center gap-2.5 px-4 py-2 bg-white/90 backdrop-blur-sm border border-gray-200 rounded-full shadow-md text-sm font-medium whitespace-nowrap text-gray-700">
+        <div className="fixed top-4 right-4 z-10 md:left-1/2 md:right-auto md:-translate-x-1/2 flex items-center gap-2.5 px-4 py-2 bg-white border border-gray-200 rounded-full shadow-md text-sm font-medium whitespace-nowrap text-gray-700">
           <Eye className="w-4 h-4 shrink-0 text-deep-teal" />
           <span>Previewing your public profile</span>
           <button

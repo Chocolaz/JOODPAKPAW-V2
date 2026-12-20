@@ -22,7 +22,7 @@ export function ImageLightbox({
 
   return (
     <div
-      className="fixed inset-0 z-[60] bg-black/70 backdrop-blur-sm flex items-center justify-center p-8"
+      className="fixed inset-0 z-[60] bg-black/70 flex items-center justify-center p-8"
       onClick={onClose}
     >
       <div

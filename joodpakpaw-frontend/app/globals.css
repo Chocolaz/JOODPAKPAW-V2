@@ -93,27 +93,6 @@ button {
   background: #9ca3af;
 }
 
-/* Base (mobile) */
-body {
-  font-family: var(--font-afacad), var(--font-sarabun), sans-serif;
-  font-size: 14px;
-}
-
-/* md: 768px (tablet) */
-@media (min-width: 768px) {
-  body { font-size: 15px; }
-}
-
-/* lg: 1024px (small desktop) */
-@media (min-width: 1024px) {
-  body { font-size: 16px; }
-}
-
-/* xl: 1280px (large desktop) */
-@media (min-width: 1280px) {
-  body { font-size: 17px; }
-}
-
 .title {
   font-size: 18px;
   font-weight: 500;
@@ -209,6 +188,20 @@ body {
   }
   body {
     @apply bg-background text-foreground;
+    font-family: var(--font-afacad), var(--font-sarabun), sans-serif;
+    font-size: 14px;
+  }
+
+  @media (min-width: 768px) {
+    body { font-size: 15px; }
+  }
+
+  @media (min-width: 1024px) {
+    body { font-size: 16px; }
+  }
+
+  @media (min-width: 1280px) {
+    body { font-size: 17px; }
   }
 
   h1 { font-size: 20px; font-weight: 600; }

@@ -98,7 +98,7 @@ export const EditProfileForm = ({
               </AvatarFallback>
             </Avatar>
             {saving && (
-              <div className="absolute inset-0 flex items-center justify-center rounded-full bg-black/50 backdrop-blur-[2px] z-10">
+              <div className="absolute inset-0 flex items-center justify-center rounded-full bg-black/50 z-10">
                 <Loader2 className="w-7 h-7 animate-spin text-white" />
               </div>
             )}
@@ -115,7 +115,7 @@ export const EditProfileForm = ({
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="absolute inset-0 flex items-center justify-center rounded-full bg-black/40 backdrop-blur-sm"
+                  className="absolute inset-0 flex items-center justify-center rounded-full bg-black/40"
                 >
                   <Camera className="w-6 h-6 text-white" />
                 </button>

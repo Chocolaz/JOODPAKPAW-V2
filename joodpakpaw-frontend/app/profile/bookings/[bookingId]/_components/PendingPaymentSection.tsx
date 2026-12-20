@@ -365,7 +365,7 @@ function computeRemainingSeconds(
   return (
     <div className="relative">
       {paymentState !== 'idle' && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl p-6 sm:p-8 border border-border shadow-sm text-center flex flex-col items-center gap-4 max-w-sm w-full mx-auto">
             {paymentState === 'processing' && (
               <>

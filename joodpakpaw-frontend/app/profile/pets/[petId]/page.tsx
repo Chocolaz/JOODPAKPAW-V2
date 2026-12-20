@@ -22,7 +22,7 @@ function PetDetailSkeleton() {
       <div className="relative w-full aspect-[4/3] bg-gray-200 animate-pulse">
         <button
           onClick={() => router.push('/profile/pets')}
-          className="absolute top-4 left-4 p-2 bg-white/80 backdrop-blur-sm rounded-full shadow-sm"
+          className="absolute top-4 left-4 p-2 bg-white rounded-full shadow-sm"
         >
           <ChevronLeft className="w-5 h-5 text-neutral-gray" />
         </button>

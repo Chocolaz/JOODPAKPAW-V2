@@ -21,7 +21,7 @@ export function PetCard({ pet, onClick }: PetCardProps) {
 
   return (
     <div onClick={handleCardClick} className="cursor-pointer group">
-      <Card className="rounded-xl shadow-sm group-hover:shadow-lg transition-all duration-300 aspect-square overflow-hidden relative">
+      <Card className="rounded-xl shadow-sm group-hover:shadow-lg transition-shadow duration-300 aspect-square overflow-hidden relative">
         {pet.image ? (
           <img
             src={pet.image}

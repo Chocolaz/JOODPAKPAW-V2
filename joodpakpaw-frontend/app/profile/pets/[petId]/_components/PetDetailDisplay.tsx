@@ -130,7 +130,7 @@ export default function PetDetailDisplay({
           {/* Top bar */}
           <button
             onClick={() => router.push('/profile/pets')}
-            className="absolute top-4 left-4 p-2 bg-white/80 backdrop-blur-sm rounded-full shadow-sm hover:bg-white transition-colors"
+            className="absolute top-4 left-4 p-2 bg-white rounded-full shadow-sm hover:bg-white transition-colors"
           >
             <ChevronLeft className="w-5 h-5 text-neutral-gray" />
           </button>
@@ -138,13 +138,13 @@ export default function PetDetailDisplay({
           <div className="absolute top-4 right-4 flex gap-2">
             <button
               onClick={() => setIsEditDrawerOpen(true)}
-              className="p-2 bg-white/80 backdrop-blur-sm rounded-full shadow-sm hover:bg-white transition-colors"
+              className="p-2 bg-white rounded-full shadow-sm hover:bg-white transition-colors"
             >
               <Edit className="w-4 h-4 text-neutral-gray" />
             </button>
             <button
               onClick={() => setIsDeleteDialogOpen(true)}
-              className="p-2 bg-white/80 backdrop-blur-sm rounded-full shadow-sm hover:bg-white transition-colors"
+              className="p-2 bg-white rounded-full shadow-sm hover:bg-white transition-colors"
             >
               <Trash2 className="w-4 h-4 text-red-500" />
             </button>
