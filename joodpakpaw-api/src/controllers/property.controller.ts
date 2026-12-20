@@ -597,8 +597,37 @@ export async function getProperties(
         : '';
     const isMlRecommendedSort = sortBy === 'recommended' && req.query.ids === undefined;
 
-    // Scope cache key by user & rounded geo when sortBy=recommended (prevents cross-user ranking leak)
-    const queryForCache: Record<string, unknown> = { ...req.query };
+    // Canonical allowlisted cache key (prevents unbounded heap growth from arbitrary query params)
+    const ALLOWED_CACHE_KEYS = [
+      'page',
+      'limit',
+      'search',
+      'province',
+      'propertyType',
+      'propertyTypeId',
+      'petTypes',
+      'petSizeId',
+      'petSizeCategoryId',
+      'petProfileIds',
+      'facilities',
+      'facilityIds',
+      'minPrice',
+      'maxPrice',
+      'checkIn',
+      'checkOut',
+      'sortBy',
+      'ids',
+      'numberOfPets',
+      'lat',
+      'lng',
+      'radiusKm',
+    ];
+    const queryForCache: Record<string, unknown> = {};
+    for (const k of ALLOWED_CACHE_KEYS) {
+      if (req.query[k] !== undefined && req.query[k] !== '') {
+        queryForCache[k] = String(req.query[k]).slice(0, 200);
+      }
+    }
     if (isMlRecommendedSort && userLocation) {
       queryForCache.lat = userLocation.lat.toFixed(2);
       queryForCache.lng = userLocation.lng.toFixed(2);
@@ -1085,9 +1114,10 @@ export async function getProperties(
         });
       }
     } else {
-      // Room-level availability & pet-safe eligibility path
+      // Room-level availability & pet-safe eligibility path (bounded to 500 candidates)
       const candidateProperties = await prisma.property.findMany({
         where: { AND: andConditions },
+        take: 500,
         include: {
           images: {
             where: { deletedAt: null },
@@ -1518,7 +1548,17 @@ export async function getFeaturedSections(
             },
             orderBy: { basePrice: 'asc' },
           },
-          host: true,
+          host: {
+            select: {
+              id: true,
+              firstName: true,
+              lastName: true,
+              visibleName: true,
+              avatar: true,
+              isVerifiedHost: true,
+              createdAt: true,
+            },
+          },
           bookings: {
             where: { deletedAt: null },
             select: {
@@ -1527,7 +1567,8 @@ export async function getFeaturedSections(
             },
           },
         },
-        orderBy: { createdAt: 'desc' },
+        orderBy: [{ bookingCount: 'desc' }, { avgRating: 'desc' }, { createdAt: 'desc' }],
+        take: 60,
       });
 
       const anonymousFavMap = new Map<number, number>();

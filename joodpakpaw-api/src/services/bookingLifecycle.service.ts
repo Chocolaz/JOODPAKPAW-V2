@@ -245,7 +245,20 @@ export async function restoreCalendarQuotaInTx(
 ): Promise<void> {
   const todayThaiStr = options?.todayThaiStr ?? getTodayThaiStr();
 
-  for (const order of bookingOrders) {
+  const sortedOrders = [...bookingOrders].sort(
+    (a, b) => a.roomCategoryId - b.roomCategoryId
+  );
+  const rcCache = new Map<number, { totalRoom: number } | null>();
+
+  for (const order of sortedOrders) {
+    if (!rcCache.has(order.roomCategoryId)) {
+      const rc = await tx.roomCategory.findUnique({
+        where: { id: order.roomCategoryId },
+      });
+      rcCache.set(order.roomCategoryId, rc ? { totalRoom: rc.totalRoom } : null);
+    }
+    const cachedRc = rcCache.get(order.roomCategoryId);
+
     const nights = getDatesInRange(order.checkInDate, order.checkOutDate);
     for (const nightStr of nights) {
       if (nightStr < todayThaiStr) {
@@ -280,10 +293,7 @@ export async function restoreCalendarQuotaInTx(
       const bookedRooms = curCal ? curCal.bookedRooms : cal.bookedRooms;
       const unavailableRooms = curCal ? curCal.unavailableRooms : cal.unavailableRooms;
 
-      const rc = await tx.roomCategory.findUnique({
-        where: { id: order.roomCategoryId },
-      });
-      const totalRoom = rc ? rc.totalRoom : cal.availableRooms + bookedRooms;
+      const totalRoom = cachedRc ? cachedRc.totalRoom : cal.availableRooms + bookedRooms;
       const newBooked = Math.max(0, bookedRooms - order.roomsBooked);
       const newAvailable = Math.max(0, totalRoom - newBooked - unavailableRooms);
 
@@ -651,9 +661,14 @@ export async function reconcileLifecycleBookings(
       baseWhere.property = { hostId: scope.hostId };
     }
 
-    // 1. Auto-expire overdue pending bookings
+    // 1. Auto-expire overdue pending bookings (push SQL date cutoff to avoid full-table scan)
+    const pendingCutoff = new Date(now.getTime() - 15 * 60 * 1000);
     const pendingCandidates = await prisma.booking.findMany({
-      where: { ...baseWhere, bookingStatus: 'pending' },
+      where: {
+        ...baseWhere,
+        bookingStatus: 'pending',
+        createdAt: { lte: pendingCutoff },
+      },
       include: { property: true, bookingOrders: true },
     });
 
@@ -671,9 +686,14 @@ export async function reconcileLifecycleBookings(
       }
     }
 
-    // 2. Auto-complete overdue confirmed bookings
+    // 2. Auto-complete overdue confirmed bookings (push SQL checkOutDate cutoff)
+    const confirmedCutoff = new Date(`${todayThaiStr}T00:00:00.000Z`);
     const confirmedCandidates = await prisma.booking.findMany({
-      where: { ...baseWhere, bookingStatus: 'confirmed' },
+      where: {
+        ...baseWhere,
+        bookingStatus: 'confirmed',
+        checkOutDate: { lte: confirmedCutoff },
+      },
       include: { property: true },
     });
 

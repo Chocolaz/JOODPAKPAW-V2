@@ -525,32 +525,115 @@ export async function getChatRooms(
       },
     });
 
-    const chatRooms: ChatRoomSummaryDto[] = await Promise.all(
-      (rooms || []).map(async (r) => {
-        const otherUserRecord = r.participant1Id === currentUserId ? r.participant2 : r.participant1;
-        const otherUser = formatChatUserDto(otherUserRecord);
-        const lastMsg = r.messages && r.messages[0];
-
-        const activeBooking = await findActiveBookingBetween(currentUserId, otherUserRecord?.id ?? 0);
-        const contextProperty = await resolveContextProperty(null, activeBooking);
-
-        return {
-          id: r.id,
-          lastMessageAt: r.lastMessageAt ? new Date(r.lastMessageAt).toISOString() : new Date().toISOString(),
-          lastMessage: lastMsg
-            ? {
-                id: lastMsg.id,
-                content: lastMsg.content,
-                readAt: lastMsg.readAt ? new Date(lastMsg.readAt).toISOString() : null,
-                senderId: lastMsg.senderId,
-              }
-            : null,
-          otherUser,
-          activeBooking,
-          contextProperty,
-        };
-      })
+    const otherIds = Array.from(
+      new Set(
+        (rooms || [])
+          .map((r) => (r.participant1Id === currentUserId ? r.participant2?.id : r.participant1?.id))
+          .filter((id): id is number => typeof id === 'number' && id > 0)
+      )
     );
+
+    // Batch-fetch active bookings between currentUserId and all other participants (eliminates 2N+1)
+    const activeBookingByOther = new Map<number, ActiveBookingDto>();
+    if (otherIds.length > 0) {
+      const candidateBookings = await prisma.booking.findMany({
+        where: {
+          bookingStatus: { in: ['pending', 'confirmed'] },
+          deletedAt: null,
+          OR: [
+            { guestId: currentUserId, property: { hostId: { in: otherIds } } },
+            { guestId: { in: otherIds }, property: { hostId: currentUserId } },
+          ],
+        },
+        include: {
+          property: {
+            select: { id: true, title: true, hostId: true },
+          },
+        },
+        orderBy: { checkInDate: 'asc' },
+      });
+
+      for (const b of candidateBookings) {
+        const otherId = b.guestId === currentUserId ? b.property.hostId : b.guestId;
+        if (otherId && !activeBookingByOther.has(otherId)) {
+          activeBookingByOther.set(otherId, {
+            id: b.id,
+            bookingStatus: b.bookingStatus,
+            checkInDate: b.checkInDate.toISOString().slice(0, 10),
+            checkOutDate: b.checkOutDate.toISOString().slice(0, 10),
+            propertyId: b.propertyId,
+            propertyTitle: b.property.title,
+          });
+        }
+      }
+    }
+
+    const contextPropIds = Array.from(
+      new Set(
+        Array.from(activeBookingByOther.values())
+          .map((ab) => ab.propertyId)
+          .filter((id): id is number => typeof id === 'number' && id > 0)
+      )
+    );
+    const contextPropMap = new Map<number, ContextPropertyDto>();
+    if (contextPropIds.length > 0) {
+      const props = await prisma.property.findMany({
+        where: {
+          id: { in: contextPropIds },
+          deletedAt: null,
+          isActive: true,
+          isBannedByAdmin: false,
+          host: {
+            deletedAt: null,
+            bannedAt: null,
+            isBannedAllProperties: false,
+          },
+        },
+        select: {
+          id: true,
+          title: true,
+          images: {
+            where: { deletedAt: null },
+            take: 1,
+            orderBy: { id: 'asc' },
+            select: { filePath: true },
+          },
+        },
+      });
+      for (const prop of props) {
+        contextPropMap.set(prop.id, {
+          id: prop.id,
+          title: prop.title,
+          thumbnail: prop.images && prop.images[0] ? prop.images[0].filePath : null,
+        });
+      }
+    }
+
+    const chatRooms: ChatRoomSummaryDto[] = (rooms || []).map((r) => {
+      const otherUserRecord = r.participant1Id === currentUserId ? r.participant2 : r.participant1;
+      const otherUser = formatChatUserDto(otherUserRecord);
+      const lastMsg = r.messages && r.messages[0];
+      const activeBooking = activeBookingByOther.get(otherUserRecord?.id ?? 0) ?? null;
+      const contextProperty = activeBooking
+        ? contextPropMap.get(activeBooking.propertyId) ?? null
+        : null;
+
+      return {
+        id: r.id,
+        lastMessageAt: r.lastMessageAt ? new Date(r.lastMessageAt).toISOString() : new Date().toISOString(),
+        lastMessage: lastMsg
+          ? {
+              id: lastMsg.id,
+              content: lastMsg.content,
+              readAt: lastMsg.readAt ? new Date(lastMsg.readAt).toISOString() : null,
+              senderId: lastMsg.senderId,
+            }
+          : null,
+        otherUser,
+        activeBooking,
+        contextProperty,
+      };
+    });
 
     res.status(200).json({
       code: 'S-0000',
@@ -582,6 +665,10 @@ export async function getChatRoomDetail(
       throw new AppError('Invalid chat room ID', 400, 'T-2007');
     }
 
+    const rawMsgLimit = parseInt(String(req.query.limit || '100'), 10);
+    const msgLimit =
+      !isNaN(rawMsgLimit) && rawMsgLimit > 0 ? Math.min(200, rawMsgLimit) : 100;
+
     const room = await prisma.chatRoom.findUnique({
       where: { id: roomId },
       include: {
@@ -599,9 +686,18 @@ export async function getChatRoomDetail(
         },
         messages: {
           where: { isDeleted: false },
-          orderBy: { createdAt: 'asc' },
+          orderBy: { createdAt: 'desc' },
+          take: msgLimit,
           include: {
-            sender: true,
+            sender: {
+              select: {
+                id: true,
+                firstName: true,
+                lastName: true,
+                visibleName: true,
+                avatar: true,
+              },
+            },
             attachments: true,
           },
         },
@@ -622,7 +718,7 @@ export async function getChatRoomDetail(
 
     const activeBooking = await findActiveBookingBetween(currentUserId, otherUserRecord?.id ?? 0);
     const contextProperty = await resolveContextProperty(null, activeBooking);
-    const messages = (room.messages || []).map(formatChatMessageDto);
+    const messages = [...(room.messages || [])].reverse().map(formatChatMessageDto);
 
     const detailDto: ChatRoomDetailDto = {
       id: room.id,
