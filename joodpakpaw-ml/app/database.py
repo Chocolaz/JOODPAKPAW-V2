@@ -44,12 +44,24 @@ class DatabaseClient:
                     min_size=1,
                     max_size=3,
                     timeout=5.0,
-                    kwargs={"prepare_threshold": None},
+                    max_idle=180.0,
+                    max_lifetime=600.0,
+                    check=ConnectionPool.check_connection,
+                    kwargs={"prepare_threshold": None, "connect_timeout": 5},
                     open=False,
                 )
             if not self._opened:
-                self._pool.open(wait=True, timeout=5.0)
-                self._opened = True
+                try:
+                    self._pool.open(wait=True, timeout=5.0)
+                    self._opened = True
+                except Exception:
+                    try:
+                        self._pool.close()
+                    except Exception:
+                        pass
+                    self._pool = None
+                    self._opened = False
+                    raise
             return self._pool
 
     def open_if_configured(self) -> bool:
@@ -64,10 +76,11 @@ class DatabaseClient:
 
     def close(self) -> None:
         with self._lock:
-            if self._pool is not None and self._opened:
+            if self._pool is not None:
                 try:
                     self._pool.close()
                 finally:
+                    self._pool = None
                     self._opened = False
 
     def ping(self) -> bool:
@@ -88,6 +101,7 @@ class DatabaseClient:
         pool = self._get_pool()
         with pool.connection() as conn:
             with conn.cursor() as cur:
+                cur.execute("SET LOCAL statement_timeout = '4000'")
                 cur.execute(
                     """
                     SELECT
@@ -109,6 +123,7 @@ class DatabaseClient:
                     INNER JOIN users u
                       ON u.id = p.host_id
                      AND u.deleted_at IS NULL
+                     AND u.banned_at IS NULL
                      AND u.is_banned_all_properties = false
                     LEFT JOIN property_types pt
                       ON pt.id = p.property_type_id
@@ -175,6 +190,7 @@ class DatabaseClient:
                     INNER JOIN users u
                       ON u.id = p.host_id
                      AND u.deleted_at IS NULL
+                     AND u.banned_at IS NULL
                      AND u.is_banned_all_properties = false
                     LEFT JOIN pet_size_categories psc
                       ON psc.id = rc.pet_size_category_id
@@ -249,6 +265,7 @@ class DatabaseClient:
                     INNER JOIN users u
                       ON u.id = p.host_id
                      AND u.deleted_at IS NULL
+                     AND u.banned_at IS NULL
                      AND u.is_banned_all_properties = false
                     ORDER BY phf.property_id ASC, f.id ASC
                     """
@@ -283,7 +300,7 @@ class DatabaseClient:
                       ON ubc.id = ub.behavior_category_id
                     WHERE ubc.name = 'view'
                       AND ub.reference_table = 'properties'
-                      AND ub.reference_record ~ '^\\d+$'
+                      AND ub.reference_record ~ '^[0-9]{1,9}$'
                       AND ub.created_at >= NOW() - INTERVAL '30 days'
                     GROUP BY ub.reference_record::int
                     """
@@ -359,7 +376,7 @@ class DatabaseClient:
                       ON ubc.id = ub.behavior_category_id
                     WHERE ub.user_id = %s
                       AND ub.reference_table = 'properties'
-                      AND ub.reference_record ~ '^\\d+$'
+                      AND ub.reference_record ~ '^[0-9]{1,9}$'
                       AND (
                         ubc.name = 'view'
                         OR (
@@ -387,6 +404,7 @@ class DatabaseClient:
                         )
                       )
                     ORDER BY ub.created_at DESC
+                    LIMIT 500
                     """,
                     (user_id, user_id, user_id),
                 )

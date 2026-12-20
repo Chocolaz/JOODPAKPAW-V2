@@ -32,8 +32,9 @@ export function PromptPaySlipDropzone({
   )
 
   useEffect(() => {
+    if (!slipPreviewUrl) return
     return () => {
-      if (slipPreviewUrl) URL.revokeObjectURL(slipPreviewUrl)
+      URL.revokeObjectURL(slipPreviewUrl)
     }
   }, [slipPreviewUrl])
 
@@ -135,43 +136,56 @@ export function PromptPaySlipDropzone({
       />
 
       {!slipFile ? (
-        <div
-          onDragOver={(e) => {
-            e.preventDefault()
-            setIsDragging(true)
-          }}
-          onDragLeave={(e) => {
-            e.preventDefault()
-            setIsDragging(false)
-          }}
-          onDrop={handleDrop}
-          onClick={handleAttachMockSlip}
-          role="button"
-          tabIndex={0}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
+        <div className="space-y-2">
+          <div
+            onDragOver={(e) => {
               e.preventDefault()
-              handleAttachMockSlip()
-            }
-          }}
-          className={cn(
-            'border-2 border-dashed rounded-xl p-5 text-center cursor-pointer transition-colors flex flex-col items-center justify-center gap-2 bg-white',
-            isDragging
-              ? 'border-accent-orange bg-accent-orange/5'
-              : 'border-border hover:border-accent-orange/50'
+              setIsDragging(true)
+            }}
+            onDragLeave={(e) => {
+              e.preventDefault()
+              setIsDragging(false)
+            }}
+            onDrop={handleDrop}
+            onClick={() => fileInputRef.current?.click()}
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault()
+                fileInputRef.current?.click()
+              }
+            }}
+            className={cn(
+              'border-2 border-dashed rounded-xl p-5 text-center cursor-pointer transition-colors flex flex-col items-center justify-center gap-2 bg-white',
+              isDragging
+                ? 'border-accent-orange bg-accent-orange/5'
+                : 'border-border hover:border-accent-orange/50'
+            )}
+          >
+            <div className="w-9 h-9 rounded-full bg-off-white flex items-center justify-center text-accent-orange">
+              <UploadCloud className="w-4 h-4" />
+            </div>
+            <div className="space-y-0.5">
+              <p className="text-xs font-medium text-foreground">
+                Click to upload slip or drag &amp; drop slip image
+              </p>
+              <p className="text-[11px] text-neutral-gray">
+                Bank transfer confirmation receipt
+              </p>
+            </div>
+          </div>
+          {process.env.NODE_ENV !== 'production' && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleAttachMockSlip}
+              className="w-full text-xs text-neutral-gray"
+            >
+              Use demo slip (dev only)
+            </Button>
           )}
-        >
-          <div className="w-9 h-9 rounded-full bg-off-white flex items-center justify-center text-accent-orange">
-            <UploadCloud className="w-4 h-4" />
-          </div>
-          <div className="space-y-0.5">
-            <p className="text-xs font-medium text-foreground">
-              Click to attach demo slip or drag &amp; drop slip image
-            </p>
-            <p className="text-[11px] text-neutral-gray">
-              Bank transfer confirmation receipt
-            </p>
-          </div>
         </div>
       ) : (
         <div className="bg-white rounded-xl border border-border p-3 flex items-center justify-between gap-3">
@@ -208,7 +222,7 @@ export function PromptPaySlipDropzone({
               type="button"
               variant="ghost"
               size="sm"
-              onClick={handleAttachMockSlip}
+              onClick={() => fileInputRef.current?.click()}
               className="text-xs text-deep-teal h-8 px-2 hover:bg-deep-teal/5 cursor-pointer"
             >
               Change

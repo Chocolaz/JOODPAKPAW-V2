@@ -144,7 +144,7 @@ export function BookingCard({
               </span>
             )}
           </div>
-          <h3 className="text-base font-semibold text-foreground group-hover:text-deep-teal transition-colors truncate mt-1.5">
+          <h3 className="font-semibold text-foreground group-hover:text-deep-teal transition-colors truncate mt-1.5">
             {propertyTitle}
           </h3>
         </div>

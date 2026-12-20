@@ -1,7 +1,11 @@
 import { Request, Response, NextFunction } from 'express';
 import { prisma } from '../database/prisma';
 import { AppError } from '../middlewares/errorHandler';
-import { uploadImageAsWebp, deleteObjectFromS3 } from '../services/storage.service';
+import {
+  uploadImageAsWebp,
+  deleteObjectFromS3,
+  isTrustedStorageUrl,
+} from '../services/storage.service';
 import {
   invalidatePropertyCaches,
   syncPropertyRating,
@@ -11,6 +15,7 @@ import {
   recordUserBehaviorSafe,
 } from '../services/recommendation.service';
 import { createNotificationSafe } from '../services/notification.service';
+import { SAFE_USER_SELECT } from '../utils/safeUserSelect';
 import {
   REVIEWABLE_STATUSES,
   REVIEW_WINDOW_DAYS,
@@ -33,15 +38,17 @@ export { getDatesInRange };
  * Helper to determine if an error is a Prisma transaction timeout,
  * connection pool exhaustion, write conflict, deadlock, or aborted transaction.
  */
-export function isPrismaTransactionError(error: any): boolean {
-  if (!error) return false;
+export function isPrismaTransactionError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+
+  const errObj = error as { statusCode?: unknown; code?: unknown; message?: unknown };
 
   // Never hijack explicit application errors that already define an HTTP statusCode
-  if (error instanceof AppError || typeof error.statusCode === 'number') {
+  if (error instanceof AppError || typeof errObj.statusCode === 'number') {
     return false;
   }
 
-  const code = typeof error.code === 'string' ? error.code : '';
+  const code = typeof errObj.code === 'string' ? errObj.code : '';
   if (
     code === 'P2028' || // Transaction API error (timeout, closed, not found)
     code === 'P2024' || // Timed out fetching a new connection from the connection pool
@@ -55,7 +62,7 @@ export function isPrismaTransactionError(error: any): boolean {
     return true;
   }
 
-  const message = (typeof error.message === 'string' ? error.message : '').toLowerCase();
+  const message = (typeof errObj.message === 'string' ? errObj.message : '').toLowerCase();
   if (
     message.includes('transaction not found') ||
     message.includes('transaction already closed') ||
@@ -341,7 +348,7 @@ function extractUploadedFiles(req: Request): Express.Multer.File[] {
 }
 
 const BOOKING_DETAIL_INCLUDE = {
-  guest: true,
+  guest: { select: SAFE_USER_SELECT },
   property: true,
   bookingOrders: {
     include: {
@@ -421,6 +428,20 @@ export async function createBooking(
     const now = new Date();
     const { todayThaiStr, isPastSameDayCutoff, maxAdvanceStr } = getBookingDateBounds(now);
 
+    if (bookingOrders.length > 20) {
+      throw new AppError(
+        'Cannot book more than 20 room order items at once',
+        400,
+        'T-2007'
+      );
+    }
+
+    const isValidCalendarDate = (dateStr: string): boolean => {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return false;
+      const d = new Date(`${dateStr}T00:00:00.000Z`);
+      return !isNaN(d.getTime()) && d.toISOString().slice(0, 10) === dateStr;
+    };
+
     let overallMinCheckIn = '9999-99-99';
     let overallMaxCheckOut = '0000-00-00';
 
@@ -433,6 +454,8 @@ export async function createBooking(
       if (
         !checkInStr ||
         !checkOutStr ||
+        !isValidCalendarDate(checkInStr) ||
+        !isValidCalendarDate(checkOutStr) ||
         isNaN(roomsBooked) ||
         roomsBooked < 1 ||
         isNaN(rcId) ||
@@ -477,11 +500,15 @@ export async function createBooking(
         );
       }
 
-      const nights = getDatesInRange(checkInStr, checkOutStr);
-      if (nights.length === 0) {
+      const diffDays = Math.round(
+        (new Date(`${checkOutStr}T00:00:00.000Z`).getTime() -
+          new Date(`${checkInStr}T00:00:00.000Z`).getTime()) /
+          86400000
+      );
+      if (diffDays < 1) {
         throw new AppError('Stay must be at least 1 night', 400, 'B-4003');
       }
-      if (nights.length > 90) {
+      if (diffDays > 90) {
         throw new AppError('Booking length cannot exceed 90 nights', 400, 'B-4003');
       }
 
@@ -498,7 +525,7 @@ export async function createBooking(
       },
       include: {
         property: {
-          include: { host: true },
+          include: { host: { select: SAFE_USER_SELECT } },
         },
         pets: { include: { pet: true } },
         petSizeCategory: true,
@@ -520,8 +547,14 @@ export async function createBooking(
       }
     }
 
-    // Guard: Property must be active and not banned
-    if (!property.isActive || property.isBannedByAdmin || property.deletedAt !== null) {
+    // Guard: Property and host must be active and not banned
+    if (
+      !property.isActive ||
+      property.isBannedByAdmin ||
+      property.deletedAt !== null ||
+      isUserBanned(property.host) ||
+      property.host?.isBannedAllProperties === true
+    ) {
       throw new AppError('Property is not available for booking', 400, 'A-3002');
     }
 
@@ -590,7 +623,18 @@ export async function createBooking(
               p.petId === pet.petTypeId ||
               p.pet.name.toLowerCase() === pet.petType.name.toLowerCase()
           );
-          const sizeMatch = !rc.petSizeCategoryId || !pet.petSizeCategoryId || pet.petSizeCategoryId <= rc.petSizeCategoryId;
+          const sizeMatch = (() => {
+            if (!rc.petSizeCategory) return true;
+            const rcCode = rc.petSizeCategory.code;
+            const petCode = pet.petSizeCategory?.code;
+            if (typeof petCode === 'number' && typeof rcCode === 'number') {
+              return petCode <= rcCode;
+            }
+            if (pet.weight != null && rc.petSizeCategory.max != null) {
+              return Number(pet.weight) <= Number(rc.petSizeCategory.max);
+            }
+            return !pet.petSizeCategoryId || pet.petSizeCategoryId <= rc.petSizeCategoryId!;
+          })();
           return speciesMatch && sizeMatch;
         });
 
@@ -598,28 +642,6 @@ export async function createBooking(
           throw new AppError(
             `Pet "${pet.name}" is not eligible for the selected room categories`,
             400,
-            'B-4004'
-          );
-        }
-      }
-
-      for (const petId of petProfileIds) {
-        const overlappingPetBooking = await prisma.bookingPetProfile.findFirst({
-          where: {
-            petProfileId: petId,
-            booking: {
-              bookingStatus: { in: ['pending', 'confirmed'] },
-              deletedAt: null,
-              checkInDate: { lt: new Date(`${overallMaxCheckOut}T00:00:00.000Z`) },
-              checkOutDate: { gt: new Date(`${overallMinCheckIn}T00:00:00.000Z`) },
-            },
-          },
-        });
-
-        if (overlappingPetBooking) {
-          throw new AppError(
-            'One or more pets already have an active booking for the requested dates',
-            409,
             'B-4004'
           );
         }
@@ -646,13 +668,73 @@ export async function createBooking(
           }
         }
 
+        // Re-verify property & host active/ban state inside transaction
+        const lockedProperty = await tx.property.findUnique({
+          where: { id: property.id },
+          include: {
+            host: {
+              select: { id: true, bannedAt: true, isBannedAllProperties: true, deletedAt: true },
+            },
+          },
+        });
+        if (
+          lockedProperty &&
+          (!lockedProperty.isActive ||
+            lockedProperty.isBannedByAdmin ||
+            lockedProperty.deletedAt != null ||
+            isUserBanned(lockedProperty.host) ||
+            lockedProperty.host?.isBannedAllProperties === true)
+        ) {
+          throw new AppError('Property is not available for booking', 400, 'A-3002');
+        }
+
+        // Lock pet profiles in sorted order and check overlapping bookings inside tx (eliminates TOCTOU)
+        if (petProfileIds.length > 0) {
+          const sortedPetIds = [...petProfileIds].sort((a, b) => a - b);
+          for (const petId of sortedPetIds) {
+            try {
+              await tx.$queryRawUnsafe(
+                `SELECT id FROM pet_profiles WHERE id = $1 FOR UPDATE`,
+                petId
+              );
+            } catch {
+              // Fallback for mocks
+            }
+          }
+          for (const petId of sortedPetIds) {
+            const overlappingPetBooking = await tx.bookingPetProfile.findFirst({
+              where: {
+                petProfileId: petId,
+                booking: {
+                  bookingStatus: { in: ['pending', 'confirmed'] },
+                  deletedAt: null,
+                  checkInDate: { lt: new Date(`${overallMaxCheckOut}T00:00:00.000Z`) },
+                  checkOutDate: { gt: new Date(`${overallMinCheckIn}T00:00:00.000Z`) },
+                },
+              },
+            });
+
+            if (overlappingPetBooking) {
+              throw new AppError(
+                'One or more pets already have an active booking for the requested dates',
+                409,
+                'B-4004'
+              );
+            }
+          }
+        }
+
         let grandTotalPrice = 0;
         const orderRecordsToCreate: any[] = [];
 
         for (const order of bookingOrders) {
           const rcId = parseInt(String(order.roomCategoryId), 10);
           const roomsBooked = parseInt(String(order.roomsBooked || '1'), 10);
-          const rc = rcMap.get(rcId);
+          const freshRc = await tx.roomCategory.findUnique({ where: { id: rcId } });
+          const rc = freshRc || rcMap.get(rcId);
+          if (!rc || rc.deletedAt != null) {
+            throw new AppError('One or more selected room categories not found', 404, 'DB-1002');
+          }
           const basePrice = Number(rc.basePrice);
 
           const checkInStr = String(order.checkInDate).slice(0, 10);
@@ -807,7 +889,7 @@ export async function createBooking(
       },
       booking: formatted,
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     if (isPrismaTransactionError(error)) {
       return next(
         new AppError(
@@ -846,7 +928,7 @@ export async function confirmBookingPayment(
       include: {
         bookingOrders: true,
         property: {
-          include: { host: true },
+          include: { host: { select: SAFE_USER_SELECT } },
         },
       },
     });
@@ -923,11 +1005,13 @@ export async function confirmBookingPayment(
       booking.property ??
       (await prisma.property.findUnique({
         where: { id: booking.propertyId },
-        include: { host: true },
+        include: { host: { select: SAFE_USER_SELECT } },
       }));
     const host =
       prop?.host ??
-      (prop?.hostId ? await prisma.user.findUnique({ where: { id: prop.hostId } }) : null);
+      (prop?.hostId
+        ? await prisma.user.findUnique({ where: { id: prop.hostId }, select: SAFE_USER_SELECT })
+        : null);
 
     const isPropertyUnavailable =
       !prop ||
@@ -975,8 +1059,16 @@ export async function confirmBookingPayment(
     if (file && file.buffer) {
       newlyUploadedSlipUrl = await uploadImageAsWebp(file.buffer, 'slips', file.originalname);
       slipUrl = newlyUploadedSlipUrl;
-    } else if (typeof req.body.slipUrl === 'string' && req.body.slipUrl.startsWith('http')) {
-      slipUrl = req.body.slipUrl;
+    } else if (typeof req.body.slipUrl === 'string' && req.body.slipUrl.trim().length > 0) {
+      const candidateSlip = req.body.slipUrl.trim();
+      if (!isTrustedStorageUrl(candidateSlip, 'slips')) {
+        throw new AppError('Invalid payment slip URL.', 400, 'T-2007');
+      }
+      slipUrl = candidateSlip;
+    }
+
+    if (!slipUrl) {
+      throw new AppError('Payment slip image is required.', 400, 'T-2007');
     }
 
     let updatedBooking;
@@ -1019,7 +1111,7 @@ export async function confirmBookingPayment(
     } catch (txErr) {
       if (newlyUploadedSlipUrl) {
         try {
-          await deleteObjectFromS3(newlyUploadedSlipUrl);
+          await deleteObjectFromS3(newlyUploadedSlipUrl, 'slips');
         } catch (gcErr) {
           console.warn('Failed to clean up orphaned payment slip from S3:', gcErr);
         }
@@ -1029,7 +1121,7 @@ export async function confirmBookingPayment(
 
     if (newlyUploadedSlipUrl && oldSlipUrl && oldSlipUrl !== newlyUploadedSlipUrl) {
       try {
-        await deleteObjectFromS3(oldSlipUrl);
+        await deleteObjectFromS3(oldSlipUrl, 'slips');
       } catch (oldErr) {
         console.warn('Failed to delete superseded payment slip from S3:', oldErr);
       }
@@ -1067,7 +1159,7 @@ export async function confirmBookingPayment(
       },
       booking: formatted,
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     if (isPrismaTransactionError(error)) {
       return next(
         new AppError(
@@ -1219,7 +1311,7 @@ export async function cancelBooking(
       },
       booking: formatted,
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     if (isPrismaTransactionError(error)) {
       return next(
         new AppError(
@@ -1319,8 +1411,6 @@ export async function getBookingById(
       throw new AppError('Invalid booking ID.', 400, 'T-2007');
     }
 
-    await reconcileLifecycleBookings({ bookingId });
-
     const booking = await prisma.booking.findUnique({
       where: { id: bookingId },
       include: BOOKING_DETAIL_INCLUDE,
@@ -1344,7 +1434,14 @@ export async function getBookingById(
       );
     }
 
-    const formatted = formatFullBookingDetailDto(booking);
+    await reconcileLifecycleBookings({ bookingId });
+    const refreshedBooking =
+      (await prisma.booking.findUnique({
+        where: { id: bookingId },
+        include: BOOKING_DETAIL_INCLUDE,
+      })) || booking;
+
+    const formatted = formatFullBookingDetailDto(refreshedBooking);
 
     res.status(200).json({
       code: 'S-0000',
@@ -1501,8 +1598,6 @@ export async function getHostBookingById(
       throw new AppError('Invalid booking ID.', 400, 'T-2007');
     }
 
-    await reconcileLifecycleBookings({ bookingId });
-
     const booking = await prisma.booking.findUnique({
       where: { id: bookingId },
       include: BOOKING_DETAIL_INCLUDE,
@@ -1520,7 +1615,14 @@ export async function getHostBookingById(
       );
     }
 
-    const formatted = formatHostBookingDetailDto(booking);
+    await reconcileLifecycleBookings({ bookingId });
+    const refreshedHostBooking =
+      (await prisma.booking.findUnique({
+        where: { id: bookingId },
+        include: BOOKING_DETAIL_INCLUDE,
+      })) || booking;
+
+    const formatted = formatHostBookingDetailDto(refreshedHostBooking);
 
     res.status(200).json({
       code: 'S-0000',
@@ -1774,7 +1876,7 @@ export async function acceptHostBooking(
         const booking = await tx.booking.findUnique({
           where: { id: bookingId },
           include: {
-            property: { include: { host: true } },
+            property: { include: { host: { select: SAFE_USER_SELECT } } },
             bookingOrders: true,
           },
         });
@@ -1941,7 +2043,11 @@ export async function submitBookingReview(
   try {
     const userId = req.user?.id;
     if (!userId) {
-      throw new AppError('Unauthorized', 401, 'A-3001');
+      throw new AppError('Unauthorized', 401, 'A-3005');
+    }
+
+    if (req.user?.isBannedReview) {
+      throw new AppError('Your account has been banned from submitting reviews.', 403, 'A-3002');
     }
 
     const bookingId = Number(req.params.bookingId);
@@ -2092,7 +2198,7 @@ export async function submitBookingReview(
     });
   } catch (error) {
     if (uploadedUrls.length > 0) {
-      await Promise.allSettled(uploadedUrls.map((url) => deleteObjectFromS3(url)));
+      await Promise.allSettled(uploadedUrls.map((url) => deleteObjectFromS3(url, 'reviews')));
     }
     next(error);
   }

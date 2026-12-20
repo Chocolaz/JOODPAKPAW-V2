@@ -183,6 +183,7 @@ export default function GlobalError({ error, reset }: GlobalErrorProps) {
               </button>
 
               {/* Native anchor forces a clean reload out of a crashed root layout */}
+              {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
               <a href="/" style={styles.secondaryLink}>
                 <Home size={16} strokeWidth={1.5} aria-hidden="true" />
                 Back to home

@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState, useCallback, useRef } from 'react'
+import dynamic from 'next/dynamic'
 import Link from 'next/link'
 import Image from 'next/image'
 import { PropertyList } from '@/app/_components/PropertyList'
@@ -25,7 +26,10 @@ import { useRecommendedProperties } from '@/app/_hooks/useRecommendedProperties'
 import { useBrowsePets } from './_components/BrowseLayoutClient'
 import { CategoryIconRail } from './_components/CategoryIconRail'
 import { BrowseHero } from './_components/BrowseHero'
-import { HomeMapView } from './_components/HomeMapView'
+const HomeMapView = dynamic(
+  () => import('./_components/HomeMapView').then((m) => m.HomeMapView),
+  { ssr: false }
+)
 import { cn, assetPath } from '@/lib/utils'
 
 const RECOMMEND_LIMIT = 10
@@ -141,8 +145,9 @@ export default function Home() {
   }, [])
 
   useEffect(() => {
+    if (authLoading) return
     fetchExplorePage(explorePage)
-  }, [explorePage, isAuthenticated, fetchExplorePage])
+  }, [explorePage, isAuthenticated, authLoading, fetchExplorePage])
 
   // Geo cache for personalized recommendations & map default center
   useEffect(() => {
@@ -197,6 +202,7 @@ export default function Home() {
       setFilterTotalPages(1)
       return
     }
+    const controller = new AbortController()
     const key = ++filterKeyRef.current
     setIsFilterLoading(true)
     getProperties(filterPage, PAGE_SIZE, {
@@ -215,17 +221,28 @@ export default function Home() {
       sortBy: sortBy || 'recommended',
       lat: userLocation?.lat,
       lng: userLocation?.lon,
+      signal: controller.signal,
     })
       .then((res) => {
-        if (key !== filterKeyRef.current) return
+        if (controller.signal.aborted || key !== filterKeyRef.current) return
         setFilterResults(res.data)
         setFilterTotal(res.totalRows ?? res.data.length)
         setFilterTotalPages(Math.max(1, res.totalPages || 1))
       })
-      .catch(console.error)
-      .finally(() => {
-        if (key === filterKeyRef.current) setIsFilterLoading(false)
+      .catch((err) => {
+        if (err instanceof DOMException && err.name === 'AbortError') return
+        if (controller.signal.aborted) return
+        console.error(err)
       })
+      .finally(() => {
+        if (!controller.signal.aborted && key === filterKeyRef.current) {
+          setIsFilterLoading(false)
+        }
+      })
+
+    return () => {
+      controller.abort()
+    }
   }, [
     hasActiveSearchOrFilters,
     filterPage,

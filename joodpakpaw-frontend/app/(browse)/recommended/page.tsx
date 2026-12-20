@@ -22,13 +22,19 @@ export default function RecommendedPage() {
   } | null>(null)
 
   useEffect(() => {
+    let active = true
     const cached = readGeoCache()
     if (cached) {
-      setUserLocation(cached)
-      return
+      queueMicrotask(() => {
+        if (active) setUserLocation(cached)
+      })
+      return () => {
+        active = false
+      }
     }
     navigator.geolocation?.getCurrentPosition(
       (pos) => {
+        if (!active) return
         const coords = {
           lat: pos.coords.latitude,
           lon: pos.coords.longitude,
@@ -38,6 +44,9 @@ export default function RecommendedPage() {
       },
       () => {}
     )
+    return () => {
+      active = false
+    }
   }, [])
 
   const recommendedLocation = useMemo(
@@ -99,7 +108,7 @@ export default function RecommendedPage() {
                   strokeWidth={1.5}
                 />
               )}
-              <h1 className="text-xl lg:text-2xl font-semibold text-deep-teal">
+              <h1 className="font-semibold text-deep-teal">
                 {pageTitle}
               </h1>
               {!isLoading && (

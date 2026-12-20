@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import math
 import re
 import threading
@@ -373,6 +374,7 @@ def _append_filter_context_reasons(
                 break
     if (
         filter_context.max_price is not None
+        and math.isfinite(filter_context.max_price)
         and filter_context.max_price > 0
         and 0.0 < prop.min_price <= filter_context.max_price
     ):
@@ -459,7 +461,12 @@ class CatalogSnapshot:
             corpus = [build_property_document(p) for p in properties]
             if any(doc for doc in corpus):
                 try:
-                    vec = TfidfVectorizer(ngram_range=(1, 2), sublinear_tf=True)
+                    vec = TfidfVectorizer(
+                        ngram_range=(1, 2),
+                        sublinear_tf=True,
+                        token_pattern=r"[a-zA-Z0-9\u0e00-\u0e7f]+",
+                        max_features=20000,
+                    )
                     tfidf_matrix = vec.fit_transform(corpus)
                     vectorizer = vec
                 except ValueError:
@@ -505,16 +512,16 @@ class HybridRecommender:
         self._snapshot: CatalogSnapshot | None = initial_snapshot
 
     def snapshot_age_seconds(self) -> float:
-        with self._lock:
-            if self._snapshot is None:
-                return 0.0
-            return round(max(0.0, time.monotonic() - self._snapshot.built_at), 2)
+        snap = self._snapshot
+        if snap is None:
+            return 0.0
+        return round(max(0.0, time.monotonic() - snap.built_at), 2)
 
     def catalog_size(self) -> int:
-        with self._lock:
-            if self._snapshot is None:
-                return 0
-            return len(self._snapshot.properties)
+        snap = self._snapshot
+        if snap is None:
+            return 0
+        return len(snap.properties)
 
     def get_snapshot(self, force_refresh: bool = False) -> CatalogSnapshot:
         with self._lock:
@@ -533,9 +540,17 @@ class HybridRecommender:
                     self._snapshot = CatalogSnapshot.from_properties([])
                 return self._snapshot
 
-            props = self._data_source.fetch_catalog_properties()
-            self._snapshot = CatalogSnapshot.from_properties(props)
-            return self._snapshot
+            try:
+                props = self._data_source.fetch_catalog_properties()
+                self._snapshot = CatalogSnapshot.from_properties(props)
+                return self._snapshot
+            except Exception as exc:
+                if self._snapshot is not None:
+                    logging.getLogger(__name__).warning(
+                        "Snapshot refresh failed; serving stale snapshot: %s", exc
+                    )
+                    return self._snapshot
+                raise
 
     def refresh_snapshot(self) -> tuple[int, float]:
         snap = self.get_snapshot(force_refresh=True)
@@ -556,6 +571,8 @@ class HybridRecommender:
         interacted_types: set[str] = set()
         total_weight = 0.0
 
+        indices: list[int] = []
+        weights: list[float] = []
         for beh in user_ctx.behaviors:
             idx = snapshot.prop_idx_by_id.get(beh.property_id)
             if idx is None:
@@ -567,13 +584,17 @@ class HybridRecommender:
             decay_w = base_w * math.exp(-self._decay_lambda * max(0.0, beh.days_elapsed))
             if decay_w <= 0.0:
                 continue
-            row_dense = snapshot.tfidf_matrix[idx].toarray().ravel()
-            behavior_vec += decay_w * row_dense
+            indices.append(idx)
+            weights.append(decay_w)
             total_weight += decay_w
             if prop.province:
                 interacted_provinces.add(prop.province)
             if prop.property_type:
                 interacted_types.add(prop.property_type)
+
+        if indices:
+            w_arr = np.asarray(weights, dtype=float)
+            behavior_vec = np.asarray(w_arr @ snapshot.tfidf_matrix[indices]).ravel()
 
         v_behavior = _l2_normalize_vector(behavior_vec) if total_weight > 0.0 else None
 
@@ -845,14 +866,15 @@ class HybridRecommender:
         ] = []
 
         while remaining and len(selected) < limit:
-            remaining.sort(
-                key=lambda item: (
-                    -item[1],
-                    province_counts.get(item[0].province, 0),
-                    item[0].id,
-                )
+            best_idx = min(
+                range(len(remaining)),
+                key=lambda i: (
+                    -remaining[i][1],
+                    province_counts.get(remaining[i][0].province, 0),
+                    remaining[i][0].id,
+                ),
             )
-            chosen = remaining.pop(0)
+            chosen = remaining.pop(best_idx)
             selected.append(chosen)
             if chosen[0].province:
                 province_counts[chosen[0].province] = province_counts.get(chosen[0].province, 0) + 1
@@ -1109,7 +1131,7 @@ class HybridRecommender:
                 "partial_pets": 1,
                 "context_fallback": 2,
             }
-            scored_a: list[tuple[int, float, int, RecommendationItem]] = []
+            scored_a: list[tuple[int, int, float, int, RecommendationItem]] = []
 
             for prop in known_props:
                 matched_pets, s_compat, energy_labels = _evaluate_pets_compatibility(
@@ -1136,6 +1158,8 @@ class HybridRecommender:
                 )
                 s_geo, distance_km = _compute_geo_signal(prop, user_lat, user_lng)
                 final_score = 0.88 * s_base + 0.12 * s_geo if s_geo is not None else s_base
+                if ctx.province and prop.province and ctx.province.strip().lower() == prop.province.strip().lower():
+                    final_score += 0.03
                 rounded_score = round(final_score, 4)
 
                 reasons = self._build_personalized_reasons(
@@ -1171,10 +1195,12 @@ class HybridRecommender:
                         distance_km=distance_km,
                     ),
                 )
-                scored_a.append((tier_priority[match_tier], -rounded_score, prop.id, item))
+                scored_a.append(
+                    (tier_priority[match_tier], -matched_count, -rounded_score, prop.id, item)
+                )
 
-            scored_a.sort(key=lambda row: (row[0], row[1], row[2]))
-            ordered_items.extend(row[3] for row in scored_a)
+            scored_a.sort(key=lambda row: (row[0], row[1], row[2], row[3]))
+            ordered_items.extend(row[4] for row in scored_a)
         else:
             content_scores_b: np.ndarray | None = None
             interacted_provinces_b: set[str] = set()
@@ -1215,6 +1241,8 @@ class HybridRecommender:
                     s_base = 0.60 * s_q + 0.40 * s_p
 
                 final_score = 0.85 * s_base + 0.15 * s_geo if s_geo is not None else s_base
+                if ctx.province and prop.province and ctx.province.strip().lower() == prop.province.strip().lower():
+                    final_score += 0.03
                 rounded_score = round(final_score, 4)
 
                 reasons = self._build_non_pet_reasons(
@@ -1320,15 +1348,10 @@ class HybridRecommender:
                 else 0.0
             )
 
-            # Geo + Price proximity
-            if (
-                target.latitude is not None
-                and target.longitude is not None
-                and cand.latitude is not None
-                and cand.longitude is not None
-            ):
+            # Geo + Price proximity (guard against (0,0) sentinel or invalid coordinates)
+            if _has_valid_property_coords(target) and _has_valid_property_coords(cand):
                 dist_km = _haversine_km(
-                    target.latitude, target.longitude, cand.latitude, cand.longitude
+                    target.latitude, target.longitude, cand.latitude, cand.longitude  # type: ignore[arg-type]
                 )
                 geo_sim = math.exp(-dist_km / 50.0)
             else:

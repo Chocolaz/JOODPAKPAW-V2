@@ -21,7 +21,7 @@ export function AdminDetailPanel({
   return (
     <>
       <div
-        className="fixed inset-0 bg-black/25 backdrop-blur-[1px] z-40"
+        className="fixed inset-0 bg-black/25 z-40"
         onClick={onClose}
       />
 

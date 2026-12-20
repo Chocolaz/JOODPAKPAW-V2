@@ -214,8 +214,15 @@ function getMlTimeoutMs(): number {
 }
 
 function getMlInternalSecret(): string {
-  return (process.env.ML_INTERNAL_SECRET || '').trim();
+  return (config.mlInternalSecret || process.env.ML_INTERNAL_SECRET || '').trim();
 }
+
+// Lightweight circuit breaker for sleeping/unreachable ML service (e.g. Render cold start)
+const ML_CIRCUIT_FAILURE_THRESHOLD = 3;
+const ML_CIRCUIT_OPEN_MS = 20_000;
+let mlConsecutiveFailures = 0;
+let mlCircuitOpenUntil = 0;
+let mlCircuitBaseUrl = '';
 
 function round4(val: number): number {
   return Math.round(val * 10000) / 10000;
@@ -876,17 +883,21 @@ async function buildCatalogSnapshot(): Promise<CatalogSnapshot> {
   };
 }
 
+// Keep CatalogSnapshot strictly in process memory (Redis JSON serialization destroys Map/Set instances)
+let localCatalogSnapshot: { value: CatalogSnapshot; expiresAt: number } | null = null;
 let catalogSnapshotInFlight: Promise<CatalogSnapshot> | null = null;
 
 async function getFallbackCatalogSnapshot(forceRefresh = false): Promise<CatalogSnapshot> {
-  if (!forceRefresh) {
-    const cached = await cacheService.get<CatalogSnapshot>(CATALOG_SNAPSHOT_KEY);
-    if (cached) return cached;
+  if (!forceRefresh && localCatalogSnapshot && localCatalogSnapshot.expiresAt > Date.now()) {
+    return localCatalogSnapshot.value;
   }
   if (!catalogSnapshotInFlight) {
     catalogSnapshotInFlight = buildCatalogSnapshot()
-      .then(async (snap) => {
-        await cacheService.set(CATALOG_SNAPSHOT_KEY, snap, CATALOG_SNAPSHOT_TTL_SECONDS);
+      .then((snap) => {
+        localCatalogSnapshot = {
+          value: snap,
+          expiresAt: Date.now() + CATALOG_SNAPSHOT_TTL_SECONDS * 1000,
+        };
         return snap;
       })
       .finally(() => {
@@ -972,6 +983,7 @@ async function fetchUserContext(userId: number): Promise<UserContextData> {
               )
             )
           ORDER BY ub.created_at DESC
+          LIMIT 500
         ) beh_row
       ), '[]'::json) AS "behaviorsJson"
   `;
@@ -1187,7 +1199,7 @@ function buildPersonalizedReasons(params: {
   }
 
   if (distanceKm !== undefined && distanceKm !== null && distanceKm <= 35) {
-    candidates.push([0.12 * (sGeo ?? 0) + 0.22, formatNearYouReason(distanceKm)]);
+    candidates.push([0.35 + 0.15 * (sGeo ?? 0), formatNearYouReason(distanceKm)]);
   }
 
   const coveredLabels = new Set<string>();
@@ -1260,7 +1272,7 @@ function buildColdStartReasons(
 ): string[] {
   const candidates: Array<[number, string]> = [];
   if (distanceKm !== undefined && distanceKm !== null && distanceKm <= 35) {
-    candidates.push([0.15 * (sGeo ?? 0) + 0.25, formatNearYouReason(distanceKm)]);
+    candidates.push([0.70 + 0.15 * (sGeo ?? 0), formatNearYouReason(distanceKm)]);
   }
   if (prop.reviewCount > 0 && prop.avgRating >= 4.0) {
     const reviewWord = prop.reviewCount === 1 ? 'review' : 'reviews';
@@ -1369,14 +1381,23 @@ function coldStartRank(params: {
   const selected: ScoredEntry[] = [];
 
   while (remaining.length > 0 && selected.length < limit) {
-    remaining.sort((a, b) => {
-      if (b.score !== a.score) return b.score - a.score;
+    let bestIdx = 0;
+    for (let i = 1; i < remaining.length; i++) {
+      const a = remaining[i];
+      const b = remaining[bestIdx];
+      if (a.score !== b.score) {
+        if (a.score > b.score) bestIdx = i;
+        continue;
+      }
       const pa = provinceCounts.get(a.prop.province) ?? 0;
       const pb = provinceCounts.get(b.prop.province) ?? 0;
-      if (pa !== pb) return pa - pb;
-      return a.prop.id - b.prop.id;
-    });
-    const chosen = remaining.shift()!;
+      if (pa !== pb) {
+        if (pa < pb) bestIdx = i;
+        continue;
+      }
+      if (a.prop.id < b.prop.id) bestIdx = i;
+    }
+    const [chosen] = remaining.splice(bestIdx, 1);
     selected.push(chosen);
     if (chosen.prop.province) {
       provinceCounts.set(chosen.prop.province, (provinceCounts.get(chosen.prop.province) ?? 0) + 1);
@@ -1619,14 +1640,20 @@ async function fallbackRecommendSimilar(
     }
     const petJaccard = unionPets.size > 0 ? intersectPetsCount / unionPets.size : 0;
 
+    const hasValidCoords = (p: { latitude: number | null; longitude: number | null }) =>
+      p.latitude !== null &&
+      p.longitude !== null &&
+      Number.isFinite(p.latitude) &&
+      Number.isFinite(p.longitude) &&
+      Math.abs(p.latitude) <= 90 &&
+      Math.abs(p.longitude) <= 180 &&
+      !(p.latitude === 0 && p.longitude === 0) &&
+      p.latitude !== 0 &&
+      p.longitude !== 0;
+
     let geoSim: number;
-    if (
-      target.latitude !== null &&
-      target.longitude !== null &&
-      cand.latitude !== null &&
-      cand.longitude !== null
-    ) {
-      const distKm = haversineKm(target.latitude, target.longitude, cand.latitude, cand.longitude);
+    if (hasValidCoords(target) && hasValidCoords(cand)) {
+      const distKm = haversineKm(target.latitude!, target.longitude!, cand.latitude!, cand.longitude!);
       geoSim = Math.exp(-distKm / 50.0);
     } else if (target.province && cand.province && target.province === cand.province) {
       geoSim = target.district && cand.district && target.district === cand.district ? 1.0 : 0.7;
@@ -1914,8 +1941,15 @@ async function fallbackRankCandidates(params: {
       const baseHybridScore =
         0.35 * sContent + 0.35 * sCompat + 0.2 * sQuality + 0.1 * sPopularity;
       const { distanceKm, sGeo } = computePropertyGeo(prop, userLocation);
-      const finalScore =
+      let finalScore =
         sGeo !== null ? 0.88 * baseHybridScore + 0.12 * sGeo : baseHybridScore;
+      if (
+        filterContext?.province &&
+        prop.province &&
+        prop.province.trim().toLowerCase() === filterContext.province.trim().toLowerCase()
+      ) {
+        finalScore += 0.03;
+      }
       const roundedScore = round4(finalScore);
 
       const reasons = buildPersonalizedReasons({
@@ -2010,7 +2044,14 @@ async function fallbackRankCandidates(params: {
       baseScore = 0.6 * sQ + 0.4 * sP;
     }
     const { distanceKm, sGeo } = computePropertyGeo(prop, userLocation);
-    const finalScore = sGeo !== null ? 0.85 * baseScore + 0.15 * sGeo : baseScore;
+    let finalScore = sGeo !== null ? 0.85 * baseScore + 0.15 * sGeo : baseScore;
+    if (
+      filterContext?.province &&
+      prop.province &&
+      prop.province.trim().toLowerCase() === filterContext.province.trim().toLowerCase()
+    ) {
+      finalScore += 0.03;
+    }
     const roundedScore = round4(finalScore);
 
     const reasons =
@@ -2087,12 +2128,24 @@ async function fetchFromMlService<T>(
   path: string,
   method: 'GET' | 'POST' = 'GET',
   timeoutMs = getMlTimeoutMs(),
-  body?: unknown
+  body?: unknown,
+  bypassCircuit = false
 ): Promise<T> {
-  const url = `${getMlBaseUrl()}${path}`;
+  const baseUrl = getMlBaseUrl();
+  if (baseUrl !== mlCircuitBaseUrl) {
+    mlCircuitBaseUrl = baseUrl;
+    mlConsecutiveFailures = 0;
+    mlCircuitOpenUntil = 0;
+  }
+
+  if (!bypassCircuit && path !== '/health' && Date.now() < mlCircuitOpenUntil) {
+    throw new Error('ML circuit breaker open (recent failures)');
+  }
+
+  const url = `${baseUrl}${path}`;
   const headers: Record<string, string> = {};
   const secret = getMlInternalSecret();
-  if (secret && method === 'POST') {
+  if (secret && path.startsWith('/ml/v1/')) {
     headers['X-ML-Secret'] = secret;
   }
   let serializedBody: string | undefined;
@@ -2101,18 +2154,30 @@ async function fetchFromMlService<T>(
     serializedBody = JSON.stringify(body);
   }
 
-  const response = await fetch(url, {
-    method,
-    headers,
-    ...(serializedBody !== undefined ? { body: serializedBody } : {}),
-    signal: AbortSignal.timeout(timeoutMs),
-  });
+  try {
+    const response = await fetch(url, {
+      method,
+      headers,
+      ...(serializedBody !== undefined ? { body: serializedBody } : {}),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
 
-  if (!response.ok) {
-    throw new Error(`ML service returned HTTP ${response.status} on ${path}`);
+    if (!response.ok) {
+      throw new Error(`ML service returned HTTP ${response.status} on ${path}`);
+    }
+
+    mlConsecutiveFailures = 0;
+    mlCircuitOpenUntil = 0;
+    return (await response.json()) as T;
+  } catch (err) {
+    if (path !== '/health') {
+      mlConsecutiveFailures += 1;
+      if (mlConsecutiveFailures >= ML_CIRCUIT_FAILURE_THRESHOLD) {
+        mlCircuitOpenUntil = Date.now() + ML_CIRCUIT_OPEN_MS;
+      }
+    }
+    throw err;
   }
-
-  return (await response.json()) as T;
 }
 
 export async function rankCandidateProperties(
@@ -2129,6 +2194,7 @@ export async function rankCandidateProperties(
   const dedupedIds: number[] = [];
   const seen = new Set<number>();
   for (const rawId of candidatePropertyIds || []) {
+    if (dedupedIds.length >= 500) break;
     const id = Number(rawId);
     if (Number.isInteger(id) && id > 0 && !seen.has(id)) {
       seen.add(id);
@@ -2426,12 +2492,14 @@ export async function recordUserBehaviorSafe(
 export async function invalidateUserRecommendationCache(userId: number): Promise<number> {
   const recCount = await cacheService.delByPrefix(`${REC_CACHE_PREFIX}user:${userId}:`);
   const listCount = await cacheService.delByPrefix(`properties:list:user:${userId}:`);
-  return recCount + listCount;
+  const listFilterCount = await cacheService.delByPrefix(`properties:list:u:${userId}:`);
+  return recCount + listCount + listFilterCount;
 }
 
 export async function invalidateAllRecommendationCaches(): Promise<number> {
   const recCount = await cacheService.delByPrefix(REC_CACHE_PREFIX);
   const listCount = await cacheService.delByPrefix('properties:list:');
+  localCatalogSnapshot = null;
   await cacheService.del(CATALOG_SNAPSHOT_KEY);
   return recCount + listCount;
 }
@@ -2462,11 +2530,16 @@ export async function getMlServiceStatus(): Promise<MlStatusResponse> {
   const snapshot = await getFallbackCatalogSnapshot();
   const fallbackAgeSeconds = round2(Math.max(0, (Date.now() - snapshot.builtAtMs) / 1000));
 
+  const isMlLive =
+    mlHealth !== null &&
+    mlHealth.status === 'ok' &&
+    mlHealth.db_connected !== false;
+
   return {
     mlServiceUrl: mlUrl,
     timeoutMs,
-    mlServiceReachable: mlHealth !== null && mlHealth.status === 'ok',
-    status: mlHealth !== null && mlHealth.status === 'ok' ? 'live' : 'fallback',
+    mlServiceReachable: isMlLive,
+    status: isMlLive ? 'live' : 'fallback',
     mlHealth: mlHealth
       ? {
           status: mlHealth.status,

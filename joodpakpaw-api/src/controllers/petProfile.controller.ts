@@ -1,8 +1,15 @@
 import { Request, Response, NextFunction } from 'express';
 import { prisma } from '../database/prisma';
 import { AppError } from '../middlewares/errorHandler';
-import { uploadImageAsWebp, deleteObjectFromS3 } from '../services/storage.service';
-import { reconcileLifecycleBookings } from '../services/bookingLifecycle.service';
+import {
+  uploadImageAsWebp,
+  deleteObjectFromS3,
+  isAllowedClientImageUrl,
+} from '../services/storage.service';
+import {
+  reconcileLifecycleBookings,
+  getTodayThaiStr,
+} from '../services/bookingLifecycle.service';
 import { invalidateUserRecommendationCache } from '../services/recommendation.service';
 
 /**
@@ -327,8 +334,8 @@ export async function createPetProfile(
 
     if (file && file.buffer) {
       imageUrl = await uploadImageAsWebp(file.buffer, 'pets', file.originalname);
-    } else if (typeof req.body.image === 'string' && req.body.image.startsWith('http')) {
-      imageUrl = req.body.image;
+    } else if (isAllowedClientImageUrl(req.body.image)) {
+      imageUrl = req.body.image.trim();
     }
 
     const createdPet = await prisma.petProfile.create({
@@ -429,16 +436,16 @@ export async function updatePetProfile(
     if (file && file.buffer) {
       // S3 Garbage Collection: delete old image if exists
       if (existingPet.image) {
-        await deleteObjectFromS3(existingPet.image);
+        await deleteObjectFromS3(existingPet.image, 'pets');
       }
       newImageUrl = await uploadImageAsWebp(file.buffer, 'pets', file.originalname);
     } else if (removeImage) {
       if (existingPet.image) {
-        await deleteObjectFromS3(existingPet.image);
+        await deleteObjectFromS3(existingPet.image, 'pets');
       }
       newImageUrl = null;
-    } else if (typeof req.body.image === 'string' && req.body.image.startsWith('http')) {
-      newImageUrl = req.body.image;
+    } else if (isAllowedClientImageUrl(req.body.image)) {
+      newImageUrl = req.body.image.trim();
     }
 
     const updateData: any = {
@@ -597,14 +604,14 @@ export async function deletePetProfile(
 
     // Active Booking Guard (B-4001):
     await reconcileLifecycleBookings({ guestId: userId });
-    // Check if pet is referenced in booking_pet_profiles with status pending/confirmed and checkOutDate >= now
-    const now = new Date();
+    // Check if pet is referenced in booking_pet_profiles with status pending/confirmed and checkOutDate >= today (UTC start of ICT day)
+    const todayStartUtc = new Date(`${getTodayThaiStr()}T00:00:00.000Z`);
     const activeBookingOrder = await prisma.bookingPetProfile.findFirst({
       where: {
         petProfileId: id,
         booking: {
           bookingStatus: { in: ['pending', 'confirmed'] },
-          checkOutDate: { gte: now },
+          checkOutDate: { gte: todayStartUtc },
           deletedAt: null,
         },
       },
@@ -626,7 +633,7 @@ export async function deletePetProfile(
 
     // S3 Garbage Collection
     if (pet.image) {
-      await deleteObjectFromS3(pet.image);
+      await deleteObjectFromS3(pet.image, 'pets');
     }
 
     await invalidateUserRecommendationCache(userId);

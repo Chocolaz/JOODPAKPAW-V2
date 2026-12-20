@@ -12,6 +12,7 @@ import {
   classifyNavigationError,
   parsePositiveIntParam,
 } from '@/lib/navigationGuard'
+import { sanitizeInternalPath } from '@/lib/navigation'
 import { HostProfileSkeleton } from './_components/HostProfileSkeleton'
 import { HostProfileHero } from './_components/HostProfileHero'
 import { HostPropertiesSection } from './_components/HostPropertiesSection'
@@ -54,12 +55,14 @@ export default function HostProfilePage() {
   // Initial parallel fetch
   useEffect(() => {
     if (validHostId === null) return
+    const controller = new AbortController()
     const idStr = String(validHostId)
 
     Promise.allSettled([
-      getHostProfile(idStr),
-      getHostReviews(idStr, 1, 6),
+      getHostProfile(idStr, controller.signal),
+      getHostReviews(idStr, 1, 6, controller.signal),
     ]).then(([profileResult, reviewsResult]) => {
+      if (controller.signal.aborted) return
       if (profileResult.status === 'fulfilled') {
         setHost(profileResult.value.host)
         setChatRoomId(profileResult.value.host.chatRoomId ?? null)
@@ -83,6 +86,10 @@ export default function HostProfilePage() {
       }
       setReviewsLoading(false)
     })
+
+    return () => {
+      controller.abort()
+    }
   }, [validHostId, router])
 
   // Paginated review fetch
@@ -122,8 +129,8 @@ export default function HostProfilePage() {
     <div className="max-w-5xl mx-auto pb-24 lg:pb-10 lg:-mt-20 xl:-mt-24 relative">
       {/* Back button */}
       <button
-        onClick={() => router.push(from ?? '/')}
-        className="fixed top-4 left-4 z-10 flex items-center gap-1.5 pl-2 pr-3 py-2 bg-white/90 backdrop-blur-sm rounded-full shadow-md hover:bg-white hover:shadow-lg transition-all text-sm font-medium text-gray-700"
+        onClick={() => router.push(sanitizeInternalPath(from, '/'))}
+        className="fixed top-4 left-4 z-10 flex items-center gap-1.5 pl-2 pr-3 py-2 bg-white border border-border rounded-full shadow-md hover:bg-off-white hover:shadow-lg transition-shadow text-sm font-medium text-gray-700"
       >
         <ChevronLeft className="w-4 h-4" />
         <span>Back</span>
@@ -131,7 +138,7 @@ export default function HostProfilePage() {
 
       {/* Owner preview banner */}
       {isOwner && (
-        <div className="fixed top-4 right-4 z-10 md:left-1/2 md:right-auto md:-translate-x-1/2 flex items-center gap-2.5 px-4 py-2 bg-white/90 backdrop-blur-sm border border-gray-200 rounded-full shadow-md text-sm font-medium whitespace-nowrap text-gray-700">
+        <div className="fixed top-4 right-4 z-10 md:left-1/2 md:right-auto md:-translate-x-1/2 flex items-center gap-2.5 px-4 py-2 bg-white border border-gray-200 rounded-full shadow-md text-sm font-medium whitespace-nowrap text-gray-700">
           <Eye className="w-4 h-4 shrink-0 text-deep-teal" />
           <span>Previewing your public profile</span>
           <button

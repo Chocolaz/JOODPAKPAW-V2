@@ -6,6 +6,7 @@ import { LogIn, Search } from 'lucide-react'
 import { useAuth } from '@/app/_components/AuthContext'
 import { useAuthModal } from '@/app/_context/AuthModalContext'
 import { assetPath } from '@/lib/utils'
+import { sanitizeInternalPath } from '@/lib/navigation'
 import { AppHeader } from '@/app/_components/AppHeader'
 import { Button } from '@/components/ui/button'
 import { ChatSidebar } from './_components/ChatSidebar'
@@ -16,6 +17,7 @@ export default function ChatPage() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const from = searchParams.get('from')
+  const safeFrom = from ? sanitizeInternalPath(from, '') || undefined : undefined
 
   const guestSignInCard = (
     <div className="rounded-2xl border border-border bg-white px-6 py-10 text-center max-w-md mx-auto space-y-4">
@@ -61,7 +63,7 @@ export default function ChatPage() {
     <>
       {/* Mobile: clean single header + room list or guest prompt */}
       <div className="lg:hidden min-h-screen bg-white">
-        <AppHeader title="Messages" backPath={from || undefined} />
+        <AppHeader title="Messages" backPath={safeFrom} />
         <div className="pt-14 pb-24">
           {!authLoading && !isAuthenticated ? (
             <div className="px-4 pt-6">{guestSignInCard}</div>

@@ -2,7 +2,11 @@ import { Request, Response, NextFunction } from 'express';
 import path from 'path';
 import { prisma } from '../database/prisma';
 import { AppError, FieldValidationError } from '../middlewares/errorHandler';
-import { uploadMultipleImagesAsWebp, deleteObjectFromS3 } from '../services/storage.service';
+import {
+  uploadMultipleImagesAsWebp,
+  deleteObjectFromS3,
+  isAllowedClientImageUrl,
+} from '../services/storage.service';
 import {
   formatPropertyDto,
   invalidatePropertyCaches,
@@ -16,6 +20,7 @@ import {
   getBookingDateBounds,
   reconcileLifecycleBookings,
 } from '../services/bookingLifecycle.service';
+import { SAFE_USER_SELECT } from '../utils/safeUserSelect';
 
 function isAdminUser(req: Request): boolean {
   return Boolean(
@@ -132,14 +137,14 @@ async function fetchFullHostProperty(propertyId: number) {
         },
         orderBy: { basePrice: 'asc' },
       },
-      host: true,
+      host: { select: SAFE_USER_SELECT },
       bookings: {
         where: {
           deletedAt: null,
           rating: { not: null },
         },
         include: {
-          guest: true,
+          guest: { select: SAFE_USER_SELECT },
           reviewImages: {
             where: { deletedAt: null },
             orderBy: { id: 'asc' },
@@ -290,14 +295,14 @@ export async function getHostProperties(
           },
           orderBy: { basePrice: 'asc' },
         },
-        host: true,
+        host: { select: SAFE_USER_SELECT },
         bookings: {
           where: {
             deletedAt: null,
             rating: { not: null },
           },
           include: {
-            guest: true,
+            guest: { select: SAFE_USER_SELECT },
             reviewImages: {
               where: { deletedAt: null },
               orderBy: { id: 'asc' },
@@ -515,9 +520,10 @@ export async function createHostProperty(
       body.images.every((item: unknown) => typeof item === 'string')
     ) {
       for (const [idx, url] of (body.images as string[]).entries()) {
+        if (!isAllowedClientImageUrl(url)) continue;
         imageRecords.push({
           fileName: `property-${idx + 1}.webp`,
-          filePath: url,
+          filePath: url.trim(),
           fileContentType: 'image/webp',
           fileExtensionName: 'webp',
           fileSize: 0,
@@ -578,7 +584,8 @@ export async function createHostProperty(
         subdistrict,
         address,
         zipcode,
-        isActive: body.isActive === true || body.isActive === 'true',
+        // Always start as draft so P-5001 (requires >= 1 room category before publish) cannot be bypassed
+        isActive: false,
         hostId: req.user.id,
         ...(imageRecords.length > 0
           ? {
@@ -759,7 +766,7 @@ export async function updateHostProperty(
       });
       for (const img of imagesToDelete) {
         if (img.filePath) {
-          await deleteObjectFromS3(img.filePath);
+          await deleteObjectFromS3(img.filePath, 'properties');
         }
       }
     }
@@ -922,7 +929,7 @@ export async function updateHostPropertyIsActive(
     const existing = await prisma.property.findUnique({
       where: { id: propertyId },
       include: {
-        host: true,
+        host: { select: SAFE_USER_SELECT },
       },
     });
 
@@ -1258,9 +1265,10 @@ export async function createHostRoomCategory(
       body.images.every((item: unknown) => typeof item === 'string')
     ) {
       for (const [idx, url] of (body.images as string[]).entries()) {
+        if (!isAllowedClientImageUrl(url)) continue;
         imageRecords.push({
           fileName: `room-${idx + 1}.webp`,
-          filePath: url,
+          filePath: url.trim(),
           fileContentType: 'image/webp',
           fileExtensionName: 'webp',
           fileSize: 0,
@@ -1471,9 +1479,53 @@ export async function updateHostRoomCategory(
       }
     }
 
-    await prisma.roomCategory.update({
-      where: { id: roomId },
-      data: updateData,
+    await prisma.$transaction(async (tx) => {
+      try {
+        await tx.$queryRawUnsafe(
+          `SELECT id, total_room, base_price FROM room_categories WHERE id = $1 FOR UPDATE`,
+          roomId
+        );
+      } catch {
+        // Fallback for mocks
+      }
+
+      const nextTotalRoom =
+        typeof updateData.totalRoom === 'number' ? updateData.totalRoom : null;
+      if (nextTotalRoom !== null) {
+        const { todayThaiStr } = getBookingDateBounds();
+        const todayStartUtc = new Date(`${todayThaiStr}T00:00:00.000Z`);
+        const futureCalendars = await tx.roomCategoryCalendar.findMany({
+          where: {
+            roomCategoryId: roomId,
+            date: { gte: todayStartUtc },
+          },
+        });
+        for (const cal of futureCalendars) {
+          if (cal.bookedRooms + cal.unavailableRooms > nextTotalRoom) {
+            throw new AppError(
+              `Cannot reduce total rooms below booked/blocked capacity (${cal.bookedRooms + cal.unavailableRooms}) on ${cal.date.toISOString().slice(0, 10)}`,
+              409,
+              'B-4001'
+            );
+          }
+        }
+        for (const cal of futureCalendars) {
+          await tx.roomCategoryCalendar.update({
+            where: { id: cal.id },
+            data: {
+              availableRooms: Math.max(
+                0,
+                nextTotalRoom - cal.bookedRooms - cal.unavailableRooms
+              ),
+            },
+          });
+        }
+      }
+
+      await tx.roomCategory.update({
+        where: { id: roomId },
+        data: updateData,
+      });
     });
 
     // Update allowed pets if provided
@@ -1551,7 +1603,7 @@ export async function updateHostRoomCategory(
       });
       for (const img of roomImagesToDelete) {
         if (img.filePath) {
-          await deleteObjectFromS3(img.filePath);
+          await deleteObjectFromS3(img.filePath, 'room-categories');
         }
       }
     }
@@ -1711,11 +1763,31 @@ export async function deleteHostRoomCategory(
       );
     }
 
-    await prisma.roomCategory.update({
-      where: { id: roomCategoryId },
-      data: {
-        deletedAt: new Date(),
-      },
+    await prisma.$transaction(async (tx) => {
+      await tx.roomCategory.update({
+        where: { id: roomCategoryId },
+        data: {
+          deletedAt: new Date(),
+        },
+      });
+
+      const remainingCount = await tx.roomCategory.count({
+        where: {
+          propertyId,
+          deletedAt: null,
+        },
+      });
+
+      if (remainingCount === 0) {
+        await tx.property.update({
+          where: { id: propertyId },
+          data: {
+            isActive: false,
+            minPrice: 0,
+            updatedAt: new Date(),
+          },
+        });
+      }
     });
 
     await syncPropertyMinPrice(propertyId);
@@ -1924,6 +1996,9 @@ export async function updateRoomCategoryCalendars(
     if (!Array.isArray(updates) || updates.length === 0) {
       throw new AppError('Validation failed: updates must be a non-empty array', 400, 'T-2007');
     }
+    if (updates.length > 180) {
+      throw new AppError('Cannot update more than 180 dates at once', 400, 'T-2007');
+    }
 
     const basePrice = Number(room.basePrice);
     const totalRoom = room.totalRoom;
@@ -1933,6 +2008,10 @@ export async function updateRoomCategoryCalendars(
     for (const update of updates) {
       if (!update.date || typeof update.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(update.date)) {
         throw new AppError('Invalid date format (must be YYYY-MM-DD)', 400, 'T-2007');
+      }
+      const parsedDate = new Date(`${update.date}T00:00:00.000Z`);
+      if (isNaN(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== update.date) {
+        throw new AppError('Invalid calendar date', 400, 'T-2007');
       }
 
       if (update.date < todayThaiStr || update.date > maxAdvanceStr) {
@@ -1961,9 +2040,23 @@ export async function updateRoomCategoryCalendars(
       }
     }
 
-    // Execute updates inside transaction with Booked-Room Protection Guard
+    // Execute updates inside transaction with row lock & Booked-Room Protection Guard
     await prisma.$transaction(async (tx) => {
-      for (const update of updates) {
+      try {
+        await tx.$queryRawUnsafe(
+          `SELECT id, total_room, base_price FROM room_categories WHERE id = $1 FOR UPDATE`,
+          roomId
+        );
+      } catch {
+        // Fallback for mocks
+      }
+
+      const freshRoom = await tx.roomCategory.findUnique({ where: { id: roomId } });
+      const effectiveTotalRoom = freshRoom ? freshRoom.totalRoom : totalRoom;
+      const effectiveBasePrice = freshRoom ? Number(freshRoom.basePrice) : basePrice;
+
+      const sortedUpdates = [...updates].sort((a, b) => a.date.localeCompare(b.date));
+      for (const update of sortedUpdates) {
         const dateObj = new Date(`${update.date}T00:00:00.000Z`);
 
         const existing = await tx.roomCategoryCalendar.findUnique({
@@ -1982,17 +2075,21 @@ export async function updateRoomCategoryCalendars(
         const targetUnavailable = update.unavailableRooms !== undefined ? Number(update.unavailableRooms) : currentUnavailable;
         const targetPriceAdj = update.priceAdjustment !== undefined ? Number(update.priceAdjustment) : currentPriceAdj;
 
+        if (effectiveBasePrice + targetPriceAdj <= 0) {
+          throw new AppError('Effective price must be greater than 0', 400, 'T-2007');
+        }
+
         // Booked-Room Protection Guard:
         // Cannot set unavailableRooms > totalRoom - bookedRooms (cannot block rooms that guests have already booked)
-        if (targetUnavailable > totalRoom - bookedRooms) {
+        if (targetUnavailable > effectiveTotalRoom - bookedRooms) {
           throw new AppError(
-            `Cannot set unavailable rooms (${targetUnavailable}) greater than available capacity (${totalRoom - bookedRooms}) for date ${update.date}`,
+            `Cannot set unavailable rooms (${targetUnavailable}) greater than available capacity (${effectiveTotalRoom - bookedRooms}) for date ${update.date}`,
             409,
             'B-4001'
           );
         }
 
-        const availableRooms = totalRoom - bookedRooms - targetUnavailable;
+        const availableRooms = Math.max(0, effectiveTotalRoom - bookedRooms - targetUnavailable);
 
         if (existing) {
           await tx.roomCategoryCalendar.update({

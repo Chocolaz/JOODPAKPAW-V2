@@ -659,7 +659,7 @@ export default function HostBookingDetailDisplay({
               <div className="bg-white rounded-2xl p-4 border border-border space-y-2">
                 <div className="flex items-center gap-2 text-deep-teal">
                   <ClipboardList className="w-4 h-4 shrink-0" />
-                  <h4 className="text-xs font-semibold">
+                  <h4 className="font-semibold">
                     Guest pet care notes &amp; special instructions
                   </h4>
                 </div>
@@ -878,7 +878,7 @@ export default function HostBookingDetailDisplay({
                 <div className="flex items-center justify-between gap-2 border-b border-border pb-2.5">
                   <div className="flex items-center gap-2">
                     <Receipt className="w-4 h-4 text-deep-teal shrink-0" />
-                    <h4 className="text-xs font-semibold text-foreground">
+                    <h4 className="font-semibold text-foreground">
                       PromptPay slip
                     </h4>
                   </div>

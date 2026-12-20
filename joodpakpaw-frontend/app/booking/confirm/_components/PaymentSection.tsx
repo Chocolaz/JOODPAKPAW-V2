@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useState, useMemo } from 'react'
+import React, { useState, useMemo, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -372,12 +372,16 @@ export default function PaymentSection({
     return payload
   }
 
+  const createdBookingIdRef = useRef<number | null>(null)
+
   const handlePayLater = async () => {
     setIsBookingLoading(true)
     setPaymentState('booking')
+    let succeeded = false
 
     try {
       await createBooking(buildBookingBody())
+      succeeded = true
       setPaymentState('success')
       toast.success(
         'Booking created! Please complete payment before the deadline.'
@@ -390,18 +394,26 @@ export default function PaymentSection({
       toast.error(errorMessage)
       setPaymentState('idle')
     } finally {
-      if (paymentState !== 'success') setIsBookingLoading(false)
+      if (!succeeded) setIsBookingLoading(false)
     }
   }
 
   const handlePayNow = async () => {
     setIsBookingLoading(true)
     setPaymentState('processing')
+    let succeeded = false
 
     try {
-      const booking = await createBooking(buildBookingBody())
-      await confirmPayment(booking.id, slipFile || undefined)
+      let bookingId = createdBookingIdRef.current
+      if (!bookingId) {
+        const booking = await createBooking(buildBookingBody())
+        bookingId = booking.id
+        createdBookingIdRef.current = bookingId
+      }
+      await confirmPayment(bookingId, slipFile || undefined)
 
+      createdBookingIdRef.current = null
+      succeeded = true
       setPaymentState('success')
       toast.success('Payment submitted and booking confirmed!')
       setTimeout(() => router.push('/profile/bookings'), 1500)
@@ -412,7 +424,7 @@ export default function PaymentSection({
       toast.error(errorMessage)
       setPaymentState('idle')
     } finally {
-      if (paymentState !== 'success') setIsBookingLoading(false)
+      if (!succeeded) setIsBookingLoading(false)
     }
   }
 

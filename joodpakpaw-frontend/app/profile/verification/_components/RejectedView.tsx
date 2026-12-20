@@ -30,7 +30,7 @@ export function RejectedView({
         unoptimized
       />
       <div>
-        <h2 className="text-xl font-bold text-deep-teal font-baloo2">Verification Rejected</h2>
+        <h2 className="font-bold text-deep-teal font-baloo2">Verification Rejected</h2>
         <p className="text-sm text-neutral-gray mt-1.5 max-w-xs">
           Your submission was not approved. Please review the reason below and resubmit.
         </p>
@@ -43,7 +43,7 @@ export function RejectedView({
       )}
       <button
         onClick={onResubmit}
-        className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-deep-teal text-white text-sm font-semibold hover:bg-deep-teal/90 active:scale-95 transition-all duration-150"
+        className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-deep-teal text-white text-sm font-semibold hover:bg-deep-teal/90 active:scale-95 transition-transform duration-150"
       >
         <RefreshCw className="w-4 h-4" />
         Resubmit Verification

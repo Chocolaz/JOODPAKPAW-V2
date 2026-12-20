@@ -21,7 +21,7 @@ export function PetCard({ pet, onClick }: PetCardProps) {
 
   return (
     <div onClick={handleCardClick} className="cursor-pointer group">
-      <Card className="rounded-xl shadow-sm group-hover:shadow-lg transition-all duration-300 aspect-square overflow-hidden relative">
+      <Card className="rounded-xl shadow-sm group-hover:shadow-lg transition-shadow duration-300 aspect-square overflow-hidden relative">
         {pet.image ? (
           <img
             src={pet.image}
@@ -39,7 +39,7 @@ export function PetCard({ pet, onClick }: PetCardProps) {
         )}
         <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent" />
         <div className="absolute bottom-0 left-0 right-0 p-3 text-white">
-          <h4 className="font-bold text-lg truncate">{pet.name}</h4>
+          <h4 className="font-bold truncate">{pet.name}</h4>
           <div className="flex items-center gap-2 text-xs mt-1 opacity-90">
             {pet.petTypeName && (
               <div className="flex items-center gap-1">

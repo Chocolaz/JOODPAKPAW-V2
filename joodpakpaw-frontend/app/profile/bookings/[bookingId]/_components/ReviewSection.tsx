@@ -136,7 +136,7 @@ export default function ReviewSection({
           <div className="w-14 h-14 rounded-full bg-positive-green/10 flex items-center justify-center">
             <CheckCircle className="w-8 h-8 text-positive-green" />
           </div>
-          <h4 className="text-lg font-semibold text-foreground">
+          <h4 className="font-semibold text-foreground">
             {hasExistingReview ? 'Your Review' : 'Thank you for your review!'}
           </h4>
           <div className="flex gap-1">
@@ -178,7 +178,7 @@ export default function ReviewSection({
           <div className="w-12 h-12 rounded-full bg-off-white flex items-center justify-center">
             <Clock className="w-6 h-6 text-neutral-gray" />
           </div>
-          <h4 className="text-base font-semibold text-foreground">
+          <h4 className="font-semibold text-foreground">
             Review Window Closed
           </h4>
           <p className="text-xs text-neutral-gray max-w-xs leading-relaxed">
@@ -194,7 +194,7 @@ export default function ReviewSection({
       {/* Header */}
       <div className="flex items-start justify-between gap-3">
         <div className="space-y-1">
-          <h4 className="text-sm font-semibold text-deep-teal">
+          <h4 className="font-semibold text-deep-teal">
             Rate your experience
           </h4>
           <p className="text-xs text-neutral-gray">
@@ -237,7 +237,7 @@ export default function ReviewSection({
           {activeRating > 0 && (
             <span
               className={cn(
-                'text-sm font-medium transition-all',
+                'text-sm font-medium transition-colors',
                 activeRating >= 4
                   ? 'text-positive-green'
                   : activeRating >= 3

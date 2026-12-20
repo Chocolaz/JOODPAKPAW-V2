@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import Image from 'next/image'
 import { PetProfile } from '@/types'
 import { Button } from '@/components/ui/button'
 import {
@@ -119,10 +120,22 @@ export default function PetDetailDisplay({
         {/* Hero image */}
         <div className="relative w-full aspect-[4/3]">
           {pet.image ? (
-            <img src={pet.image} alt={pet.name} className="object-cover w-full h-full" />
+            <Image
+              src={pet.image}
+              alt={pet.name}
+              fill
+              sizes="(max-width: 768px) 100vw, 50vw"
+              className="object-cover"
+            />
           ) : (
             <div className="w-full h-full bg-gray-100 flex items-center justify-center">
-              <img src={pawPrintSrc} alt="No image" className="w-24 h-24 opacity-20" />
+              <Image
+                src={pawPrintSrc}
+                alt="No image"
+                width={96}
+                height={96}
+                className="w-24 h-24 opacity-20"
+              />
             </div>
           )}
           <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/10 to-transparent" />
@@ -130,7 +143,7 @@ export default function PetDetailDisplay({
           {/* Top bar */}
           <button
             onClick={() => router.push('/profile/pets')}
-            className="absolute top-4 left-4 p-2 bg-white/80 backdrop-blur-sm rounded-full shadow-sm hover:bg-white transition-colors"
+            className="absolute top-4 left-4 p-2 bg-white rounded-full shadow-sm hover:bg-white transition-colors"
           >
             <ChevronLeft className="w-5 h-5 text-neutral-gray" />
           </button>
@@ -138,13 +151,13 @@ export default function PetDetailDisplay({
           <div className="absolute top-4 right-4 flex gap-2">
             <button
               onClick={() => setIsEditDrawerOpen(true)}
-              className="p-2 bg-white/80 backdrop-blur-sm rounded-full shadow-sm hover:bg-white transition-colors"
+              className="p-2 bg-white rounded-full shadow-sm hover:bg-white transition-colors"
             >
               <Edit className="w-4 h-4 text-neutral-gray" />
             </button>
             <button
               onClick={() => setIsDeleteDialogOpen(true)}
-              className="p-2 bg-white/80 backdrop-blur-sm rounded-full shadow-sm hover:bg-white transition-colors"
+              className="p-2 bg-white rounded-full shadow-sm hover:bg-white transition-colors"
             >
               <Trash2 className="w-4 h-4 text-red-500" />
             </button>
@@ -152,7 +165,7 @@ export default function PetDetailDisplay({
 
           {/* Name overlay on image */}
           <div className="absolute bottom-0 left-0 right-0 px-5 pb-5">
-            <h1 className="text-3xl font-bold text-white drop-shadow-md">
+            <h1 className="font-bold text-white drop-shadow-md">
               {pet.name}
             </h1>
             {pet.petBreedName && (
@@ -314,9 +327,21 @@ export default function PetDetailDisplay({
             <div className="sticky top-24 space-y-4">
               <div className="relative rounded-2xl overflow-hidden shadow-md aspect-square bg-gray-100 flex items-center justify-center">
                 {pet.image ? (
-                  <img src={pet.image} alt={pet.name} className="object-cover w-full h-full" />
+                  <Image
+                    src={pet.image}
+                    alt={pet.name}
+                    fill
+                    sizes="(max-width: 1024px) 42vw, 480px"
+                    className="object-cover"
+                  />
                 ) : (
-                  <img src={pawPrintSrc} alt="No image" className="w-24 h-24 opacity-20" />
+                  <Image
+                    src={pawPrintSrc}
+                    alt="No image"
+                    width={96}
+                    height={96}
+                    className="w-24 h-24 opacity-20"
+                  />
                 )}
               </div>
               <div className="flex gap-2">
@@ -344,7 +369,7 @@ export default function PetDetailDisplay({
           <div className="col-span-7 space-y-5">
             {/* Header */}
             <div>
-              <h1 className="text-3xl font-bold text-deep-teal">{pet.name}</h1>
+              <h1 className="font-bold text-deep-teal">{pet.name}</h1>
               {pet.petBreedName && (
                 <div className="flex items-center gap-1.5 mt-1">
                   <PawPrint className="w-4 h-4 text-neutral-gray" />

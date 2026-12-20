@@ -3,6 +3,7 @@
 import React from 'react'
 import { useRouter } from 'next/navigation'
 import { format } from 'date-fns'
+import { parseIsoDay } from '@/lib/dateUtils'
 import {
   RoomCategories,
   BookingDetail,
@@ -59,8 +60,8 @@ export default function ConfirmBookingDisplay({
     onGuestNoteChange?.(clamped)
   }
 
-  const checkInDate = new Date(bookingDetails.checkInDate)
-  const checkOutDate = new Date(bookingDetails.checkOutDate)
+  const checkInDate = parseIsoDay(bookingDetails.checkInDate) ?? new Date(bookingDetails.checkInDate)
+  const checkOutDate = parseIsoDay(bookingDetails.checkOutDate) ?? new Date(bookingDetails.checkOutDate)
 
   const nights =
     !isNaN(checkInDate.getTime()) && !isNaN(checkOutDate.getTime())
@@ -242,7 +243,7 @@ export default function ConfirmBookingDisplay({
 
       {/* Dates */}
       <div>
-        <h3 className="text-xs font-semibold text-neutral-gray mb-3">Dates</h3>
+        <p className="text-xs font-semibold text-neutral-gray mb-3">Dates</p>
         <div className="grid grid-cols-2 gap-3">
           <div className="border border-border rounded-xl p-3.5 bg-off-white/60 flex items-start gap-3">
             <div className="p-2 bg-white rounded-lg shrink-0 border border-border">
@@ -284,7 +285,7 @@ export default function ConfirmBookingDisplay({
       <div>
         <div className="flex items-center gap-2 mb-3">
           <PawPrint className="w-4 h-4 text-accent-orange" />
-          <h3 className="text-xs font-semibold text-neutral-gray">Pets</h3>
+          <p className="text-xs font-semibold text-neutral-gray">Pets</p>
         </div>
 
         <div className="flex flex-wrap gap-2">
@@ -328,9 +329,9 @@ export default function ConfirmBookingDisplay({
 
       {/* Selected Rooms */}
       <div>
-        <h3 className="text-xs font-semibold text-neutral-gray mb-3">
+        <p className="text-xs font-semibold text-neutral-gray mb-3">
           Selected rooms
-        </h3>
+        </p>
         <div className="space-y-2">
           {Object.entries(bookingDetails.selectedRooms).map(([id, count]) => (
             <div

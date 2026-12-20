@@ -365,12 +365,12 @@ function computeRemainingSeconds(
   return (
     <div className="relative">
       {paymentState !== 'idle' && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl p-6 sm:p-8 border border-border shadow-sm text-center flex flex-col items-center gap-4 max-w-sm w-full mx-auto">
             {paymentState === 'processing' && (
               <>
                 <Spinner className="w-12 h-12 text-accent-orange" />
-                <h3 className="text-base font-semibold text-foreground">
+                <h3 className="font-semibold text-foreground">
                   Processing payment slip...
                 </h3>
                 <p className="text-xs text-neutral-gray">
@@ -383,7 +383,7 @@ function computeRemainingSeconds(
                 <div className="w-12 h-12 rounded-full bg-deep-teal/10 flex items-center justify-center">
                   <CheckCircle2 className="w-7 h-7 text-deep-teal" />
                 </div>
-                <h3 className="text-base font-semibold text-deep-teal">
+                <h3 className="font-semibold text-deep-teal">
                   Payment confirmed!
                 </h3>
                 <p className="text-xs text-neutral-gray">
@@ -429,7 +429,7 @@ function computeRemainingSeconds(
         {/* Section Header */}
         <div className="flex items-center justify-between">
           <div>
-            <h4 className="text-sm font-semibold text-deep-teal">
+            <h4 className="font-semibold text-deep-teal">
               Complete payment
             </h4>
             <p className="text-xs text-neutral-gray mt-0.5">

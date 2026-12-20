@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import type { NextRequest } from 'next/server'
 
-export const proxyConfig = {
+export const config = {
   matcher: '/profile/:path*',
 }
 

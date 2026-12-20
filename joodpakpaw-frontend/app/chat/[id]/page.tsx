@@ -26,6 +26,7 @@ import { useChat } from '@/app/_components/ChatContext'
 import { useAuth } from '@/app/_components/AuthContext'
 import { ConfirmationModal } from '@/app/_components/ConfirmationModal'
 import { cn, getDisplayName } from '@/lib/utils'
+import { sanitizeInternalPath } from '@/lib/navigation'
 import type { ChatMessage } from '@/types/chat'
 
 function formatDateLabel(dateStr: string): string {
@@ -72,13 +73,17 @@ function PendingImageThumb({
 }) {
   const src = useMemo(() => URL.createObjectURL(file), [file])
   useEffect(() => {
-    return () => URL.revokeObjectURL(src)
+    return () => {
+      URL.revokeObjectURL(src)
+    }
   }, [src])
 
   return (
     <div className="relative shrink-0 w-16 h-16 rounded-xl overflow-hidden border border-border">
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={src} alt="Pending attachment" className="w-full h-full object-cover" />
+      {src && (
+        <img src={src} alt="Pending attachment" className="w-full h-full object-cover" />
+      )}
       <button
         type="button"
         onClick={onRemove}
@@ -444,9 +449,10 @@ export default function ChatRoomPage() {
         <button
           type="button"
           aria-label="Back to messages"
-          onClick={() =>
-            router.push(from && !from.startsWith('/chat') ? from : '/chat')
-          }
+          onClick={() => {
+            const safeFrom = sanitizeInternalPath(from, '')
+            router.push(safeFrom && !safeFrom.startsWith('/chat') ? safeFrom : '/chat')
+          }}
           className="lg:hidden w-10 h-10 rounded-full flex items-center justify-center text-deep-teal hover:bg-off-white transition-colors shrink-0 cursor-pointer"
         >
           <ChevronLeft className="w-5 h-5" />
@@ -537,9 +543,18 @@ export default function ChatRoomPage() {
           <button
             type="button"
             onClick={() => {
+              const booking = room.activeBooking! as {
+                id: number
+                hostId?: number
+                guestId?: number
+              }
               const isHostView =
-                user?.role?.some((r) => r.name === 'host') &&
-                !room.otherUser?.isHost
+                typeof booking.hostId === 'number'
+                  ? booking.hostId === user?.id
+                  : typeof booking.guestId === 'number'
+                  ? booking.guestId !== user?.id
+                  : Boolean(user?.role?.some((r) => r.name === 'host')) &&
+                    !room.otherUser?.isHost
               router.push(
                 isHostView
                   ? `/profile/host/booking/${room.activeBooking!.id}`
@@ -592,7 +607,12 @@ export default function ChatRoomPage() {
         onClose={() => setShowDeleteModal(false)}
         onConfirm={handleDelete}
         title="Delete Conversation"
-        message={`Are you sure you want to delete your conversation with <strong>${otherUserName}</strong>? This cannot be undone.`}
+        message={
+          <>
+            Are you sure you want to delete your conversation with{' '}
+            <strong>{otherUserName}</strong>? This cannot be undone.
+          </>
+        }
         confirmButtonClassName="bg-red-600 hover:bg-red-700 text-white"
       />
 

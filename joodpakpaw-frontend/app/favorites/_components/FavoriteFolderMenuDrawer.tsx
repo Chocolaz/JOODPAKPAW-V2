@@ -202,8 +202,13 @@ export function FavoriteFolderMenuDrawer({
   const [activeView, setActiveView] = useState<FolderMenuView>(initialView)
 
   useEffect(() => {
-    if (isOpen) {
-      setActiveView(initialView)
+    if (!isOpen) return
+    let active = true
+    queueMicrotask(() => {
+      if (active) setActiveView(initialView)
+    })
+    return () => {
+      active = false
     }
   }, [isOpen, initialView])
 

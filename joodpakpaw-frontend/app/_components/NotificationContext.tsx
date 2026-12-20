@@ -23,7 +23,8 @@ import {
 import { AppNotification } from '@/types'
 import { getNotificationRoute } from '@/app/notifications/_utils'
 
-const READ_IDS_KEY = 'joodpakpaw_read_ids'
+const READ_IDS_KEY_PREFIX = 'joodpakpaw_read_ids'
+const MAX_STORED_READ_IDS = 500
 
 interface NotificationContextType {
   notifications: AppNotification[]
@@ -49,19 +50,28 @@ const NotificationContext = createContext<NotificationContextType>({
 
 export const useNotifications = () => useContext(NotificationContext)
 
-function loadReadIds(): Set<string> {
+function getReadIdsKey(userId?: number | null): string {
+  return userId ? `${READ_IDS_KEY_PREFIX}_${userId}` : READ_IDS_KEY_PREFIX
+}
+
+function loadReadIds(userId?: number | null): Set<string> {
   if (typeof window === 'undefined') return new Set()
   try {
-    const raw = localStorage.getItem(READ_IDS_KEY)
+    const raw = localStorage.getItem(getReadIdsKey(userId))
     return new Set(raw ? (JSON.parse(raw) as string[]) : [])
   } catch {
     return new Set()
   }
 }
 
-function saveReadIds(ids: Set<string>) {
+function saveReadIds(ids: Set<string>, userId?: number | null) {
   try {
-    localStorage.setItem(READ_IDS_KEY, JSON.stringify([...ids]))
+    const arr = [...ids]
+    const trimmed =
+      arr.length > MAX_STORED_READ_IDS
+        ? arr.slice(arr.length - MAX_STORED_READ_IDS)
+        : arr
+    localStorage.setItem(getReadIdsKey(userId), JSON.stringify(trimmed))
   } catch {
     // ignore
   }
@@ -107,7 +117,8 @@ function parseNotification(
 
 export function NotificationProvider({ children }: { children: ReactNode }) {
   const router = useRouter()
-  const { isAuthenticated, refreshAuth } = useAuth()
+  const { isAuthenticated, user, refreshAuth } = useAuth()
+  const userId = user?.id ?? null
   const [notifications, setNotifications] = useState<AppNotification[]>([])
   const [isConnected, setIsConnected] = useState<boolean | null>(null)
   const [isLoading, setIsLoading] = useState(false)
@@ -118,7 +129,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   const fetchNotifications = useCallback(async () => {
     setIsLoading(true)
     try {
-      const readIds = loadReadIds()
+      const readIds = loadReadIds(userId)
       const response = await getNotifications()
       const parsed = response.notifications.map((n) =>
         parseNotification(n, readIds)
@@ -129,7 +140,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     } finally {
       setIsLoading(false)
     }
-  }, [])
+  }, [userId])
 
   useEffect(() => {
     if (!isAuthenticated) {
@@ -141,7 +152,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
 
   const addNotification = useCallback((raw: unknown) => {
     try {
-      const readIds = loadReadIds()
+      const readIds = loadReadIds(userId)
       const notification = parseNotification(raw, readIds)
       setNotifications((prev) => {
         if (prev.some((n) => n.id === notification.id)) return prev
@@ -150,27 +161,27 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     } catch {
       // ignore malformed data
     }
-  }, [])
+  }, [userId])
 
   const markAsRead = useCallback((id: string) => {
-    const readIds = loadReadIds()
+    const readIds = loadReadIds(userId)
     readIds.add(id)
-    saveReadIds(readIds)
+    saveReadIds(readIds, userId)
     setNotifications((prev) =>
       prev.map((n) => (n.id === id ? { ...n, isRead: true } : n))
     )
     markNotificationAsRead(id).catch(() => {})
-  }, [])
+  }, [userId])
 
   const markAllAsRead = useCallback(() => {
     setNotifications((prev) => {
-      const readIds = loadReadIds()
+      const readIds = loadReadIds(userId)
       prev.forEach((n) => readIds.add(n.id))
-      saveReadIds(readIds)
+      saveReadIds(readIds, userId)
       return prev.map((n) => ({ ...n, isRead: true }))
     })
     markAllNotificationsAsRead().catch(() => {})
-  }, [])
+  }, [userId])
 
   const deleteOne = useCallback(async (id: string) => {
     await deleteNotificationById(id)
@@ -193,30 +204,56 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     const socket = connectSocket()
     if (!socket) return
 
+    let cancelled = false
     let disconnectTimer: ReturnType<typeof setTimeout> | null = null
+    let authRetryCount = 0
+    let hasFetchedForConnect = false
 
-    const onConnect = () => {
-      if (disconnectTimer) {
-        clearTimeout(disconnectTimer)
-        disconnectTimer = null
-      }
-      setIsConnected(true)
-      fetchNotifications()
-    }
-    const onDisconnect = () => {
+    const scheduleAuthRefresh = (delayMs: number) => {
+      if (disconnectTimer || cancelled) return
       disconnectTimer = setTimeout(async () => {
+        disconnectTimer = null
+        if (cancelled) return
         const newToken = await refreshAccessToken()
+        if (cancelled) return
         disconnectSocket()
         if (newToken) {
           setReconnectKey((k) => k + 1)
         } else {
           setIsConnected(false)
         }
-      }, 4000)
+      }, delayMs)
+    }
+
+    const onConnect = () => {
+      authRetryCount = 0
+      if (disconnectTimer) {
+        clearTimeout(disconnectTimer)
+        disconnectTimer = null
+      }
+      setIsConnected(true)
+      if (!hasFetchedForConnect) {
+        hasFetchedForConnect = true
+        fetchNotifications()
+      }
+    }
+    const onDisconnect = () => {
+      hasFetchedForConnect = false
+      scheduleAuthRefresh(4000)
+    }
+    const onConnectError = (err: Error) => {
+      const msg = String(err?.message || '')
+      if (
+        (msg.includes('A-3005') || msg.toLowerCase().includes('token') || msg.toLowerCase().includes('unauthorized')) &&
+        authRetryCount < 3
+      ) {
+        authRetryCount += 1
+        scheduleAuthRefresh(authRetryCount * 2000)
+      }
     }
     const onNotification = (data: unknown) => {
       try {
-        const readIds = loadReadIds()
+        const readIds = loadReadIds(userId)
         const notif = parseNotification(data, readIds)
         addNotification(data)
 
@@ -261,6 +298,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     socket.on('connect', onConnect)
     socket.on('connected', onConnect)
     socket.on('disconnect', onDisconnect)
+    socket.on('connect_error', onConnectError)
     socket.on('notification', onNotification)
 
     if (socket.connected) {
@@ -268,14 +306,17 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     }
 
     return () => {
+      cancelled = true
       if (disconnectTimer) clearTimeout(disconnectTimer)
       socket.off('connect', onConnect)
       socket.off('connected', onConnect)
       socket.off('disconnect', onDisconnect)
+      socket.off('connect_error', onConnectError)
       socket.off('notification', onNotification)
     }
   }, [
     isAuthenticated,
+    userId,
     reconnectKey,
     addNotification,
     fetchNotifications,

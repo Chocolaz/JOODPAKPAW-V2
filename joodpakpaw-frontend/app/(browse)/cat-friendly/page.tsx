@@ -16,15 +16,25 @@ export default function CatFriendlyPage() {
   const { filters } = useBrowseFilters()
 
   useEffect(() => {
-    setIsLoading(true)
+    let active = true
+    queueMicrotask(() => {
+      if (active) setIsLoading(true)
+    })
     getProperties(1, 500, {
       petTypes: 'cat',
       minRating: filters.minRating || undefined,
       maxPrice: filters.maxPrice || undefined,
     })
-      .then((res) => setProperties(res.data))
+      .then((res) => {
+        if (active) setProperties(res.data)
+      })
       .catch(console.error)
-      .finally(() => setIsLoading(false))
+      .finally(() => {
+        if (active) setIsLoading(false)
+      })
+    return () => {
+      active = false
+    }
   }, [isAuthenticated, filters.minRating, filters.maxPrice])
 
   return (

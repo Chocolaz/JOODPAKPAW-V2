@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import Image from 'next/image'
 import { assetPath } from '@/lib/utils'
 import { X, Plus, ImagePlus } from 'lucide-react'
@@ -23,7 +23,7 @@ interface ImageManagerProps {
   maxFiles?: number
 }
 
-interface FileEntry { file: File; id: number; url: string }
+interface FileEntry { file: File; id: string; url: string }
 interface CropSession { file: File; src: string }
 
 export function ImageManager({
@@ -35,53 +35,48 @@ export function ImageManager({
   layout = 'scroll',
   maxFiles = DEFAULT_maxFiles,
 }: ImageManagerProps) {
-  const counterRef = useRef(0)
-  const entryCacheRef = useRef<Map<File, FileEntry>>(new Map())
-
+  const fileInputRef = useRef<HTMLInputElement>(null)
   const [cropQueue, setCropQueue] = useState<CropSession[]>([])
-  const pendingCroppedRef = useRef<File[]>([])
+  const [pendingCropped, setPendingCropped] = useState<File[]>([])
 
-  // Create URLs synchronously during render so thumbnails appear immediately.
-  // Revoke stale URLs (removed files) in an effect.
-  const newFileSet = new Set(newFiles)
-  for (const file of newFiles) {
-    if (!entryCacheRef.current.has(file)) {
-      entryCacheRef.current.set(file, { file, id: counterRef.current++, url: URL.createObjectURL(file) })
-    }
-  }
+  const fileEntries = useMemo<FileEntry[]>(
+    () =>
+      newFiles.map((file, idx) => ({
+        file,
+        id: `${file.name}-${file.size}-${file.lastModified}-${idx}`,
+        url: URL.createObjectURL(file),
+      })),
+    [newFiles]
+  )
 
+  // Revoke generated blob URLs whenever the list changes or unmounts
   useEffect(() => {
-    // Revoke URLs for files that were removed
-    for (const [file, entry] of entryCacheRef.current) {
-      if (!newFileSet.has(file)) {
-        URL.revokeObjectURL(entry.url)
-        entryCacheRef.current.delete(file)
+    return () => {
+      for (const e of fileEntries) {
+        URL.revokeObjectURL(e.url)
       }
     }
-  })
-
-  useEffect(() => {
-    return () => { for (const e of entryCacheRef.current.values()) URL.revokeObjectURL(e.url) }
-  }, [])
-
-  const commitPending = () => {
-    const all = [...pendingCroppedRef.current]
-    if (all.length > 0) onNewFilesChange([...newFiles, ...all])
-    pendingCroppedRef.current = []
-  }
+  }, [fileEntries])
 
   const handleCropConfirm = (file: File) => {
-    URL.revokeObjectURL(cropQueue[0].src)
-    pendingCroppedRef.current.push(file)
-    const next = cropQueue.slice(1)
-    setCropQueue(next)
-    if (next.length === 0) commitPending()
+    const [current, ...rest] = cropQueue
+    if (current) URL.revokeObjectURL(current.src)
+    const nextPending = [...pendingCropped, file]
+    setCropQueue(rest)
+    if (rest.length === 0) {
+      if (nextPending.length > 0) {
+        onNewFilesChange([...newFiles, ...nextPending])
+      }
+      setPendingCropped([])
+    } else {
+      setPendingCropped(nextPending)
+    }
   }
 
   const handleCancelAll = () => {
     cropQueue.forEach((s) => URL.revokeObjectURL(s.src))
     setCropQueue([])
-    pendingCroppedRef.current = []
+    setPendingCropped([])
   }
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -109,7 +104,7 @@ export function ImageManager({
       return
     }
 
-    pendingCroppedRef.current = []
+    setPendingCropped([])
     setCropQueue(valid.map((file) => ({ file, src: URL.createObjectURL(file) })))
   }
 
@@ -120,13 +115,11 @@ export function ImageManager({
   const showEmptyZone = !renderAsGridAddButton
 
   const currentSession = cropQueue[0]
-  const queueIndex = pendingCroppedRef.current.length + 1
-  const queueTotal = pendingCroppedRef.current.length + cropQueue.length
+  const queueIndex = pendingCropped.length + 1
+  const queueTotal = pendingCropped.length + cropQueue.length
 
-  const fileInputRef = useRef<HTMLInputElement>(null)
   const triggerUpload = () => fileInputRef.current?.click()
 
-  // Shared thumbnail renderer
   const renderThumbnail = (
     src: string,
     key: string | number,
@@ -138,14 +131,14 @@ export function ImageManager({
     <div key={key} className={`relative ${gridMode ? 'w-full' : 'flex-none w-32'} aspect-[4/3] rounded-xl overflow-hidden shadow-sm border border-gray-100`}>
       <Image src={src} alt="" fill unoptimized={unoptimized} className="object-cover" />
       {isCover && (
-        <span className="absolute bottom-1.5 left-1.5 text-[10px] font-semibold bg-black/50 text-white px-1.5 py-0.5 rounded-md backdrop-blur-sm">
+        <span className="absolute bottom-1.5 left-1.5 text-[10px] font-semibold bg-black/50 text-white px-1.5 py-0.5 rounded-md">
           Cover
         </span>
       )}
       <button
         type="button"
         onClick={onRemove}
-        className="absolute top-1.5 right-1.5 w-6 h-6 flex items-center justify-center rounded-full bg-black/50 hover:bg-black/70 backdrop-blur-sm transition-colors"
+        className="absolute top-1.5 right-1.5 w-6 h-6 flex items-center justify-center rounded-full bg-black/50 hover:bg-black/70 transition-colors"
       >
         <X className="w-3.5 h-3.5 text-white" />
       </button>
@@ -154,7 +147,6 @@ export function ImageManager({
 
   return (
     <>
-      {/* Crop modal */}
       <CropModal
         src={currentSession?.src}
         aspect={CROP_ASPECT}
@@ -164,16 +156,13 @@ export function ImageManager({
         onCancel={handleCancelAll}
       />
 
-      {/* ── Main UI ── */}
       <div className="w-full">
-        {/* Single hidden file input */}
         <input ref={fileInputRef} type="file" multiple accept="image/*" onChange={handleFileChange} className="hidden" />
 
-        {/* Empty upload zone (Step6 style) */}
         {showEmptyZone && (
           <div
             onClick={triggerUpload}
-            className="flex flex-col items-center justify-center w-full aspect-[4/3] max-w-sm mx-auto border-2 border-dashed border-gray-200 rounded-2xl cursor-pointer hover:border-deep-teal/40 hover:bg-teal-50/30 transition-all bg-white"
+            className="flex flex-col items-center justify-center w-full aspect-[4/3] max-w-sm mx-auto border-2 border-dashed border-gray-200 rounded-2xl cursor-pointer hover:border-deep-teal/40 hover:bg-teal-50/30 transition-colors bg-white"
           >
             <Image
               src={assetPath('/graphics/steps/add-photo.svg')}
@@ -187,7 +176,6 @@ export function ImageManager({
           </div>
         )}
 
-        {/* Thumbnails */}
         {totalImages > 0 && (
           <div className={layout === 'grid'
             ? 'grid grid-cols-2 gap-2 mt-3'
@@ -203,17 +191,15 @@ export function ImageManager({
                 layout === 'grid',
               ),
             )}
-            {newFiles.map((file, i) => {
-              const entry = entryCacheRef.current.get(file)
-              if (!entry) return null
+            {fileEntries.map((entry, i) => {
               const isCover = existingImages.length === 0 && i === 0
-              return renderThumbnail(entry.url, entry.id, () => removeNewFile(file), isCover, true, layout === 'grid')
+              return renderThumbnail(entry.url, entry.id, () => removeNewFile(entry.file), isCover, true, layout === 'grid')
             })}
 
             {totalImages < maxFiles && (
               <div
                 onClick={triggerUpload}
-                className={`${layout === 'grid' ? 'w-full' : 'flex-none w-32'} aspect-[4/3] flex flex-col items-center justify-center gap-1 border-2 border-dashed border-gray-200 rounded-xl cursor-pointer hover:border-deep-teal/40 hover:bg-teal-50/30 transition-all bg-white`}
+                className={`${layout === 'grid' ? 'w-full' : 'flex-none w-32'} aspect-[4/3] flex flex-col items-center justify-center gap-1 border-2 border-dashed border-gray-200 rounded-xl cursor-pointer hover:border-deep-teal/40 hover:bg-teal-50/30 transition-colors bg-white`}
               >
                 <ImagePlus className="w-6 h-6 text-gray-400" />
                 <span className="text-xs text-gray-400">Add more</span>
@@ -222,23 +208,21 @@ export function ImageManager({
           </div>
         )}
 
-        {/* Grid add mode — empty state */}
         {renderAsGridAddButton && totalImages === 0 && (
           <div
             onClick={triggerUpload}
-            className="flex-none w-32 aspect-[4/3] flex flex-col items-center justify-center gap-1 border-2 border-dashed border-gray-200 rounded-xl cursor-pointer hover:border-deep-teal/40 hover:bg-teal-50/30 transition-all bg-white"
+            className="flex-none w-32 aspect-[4/3] flex flex-col items-center justify-center gap-1 border-2 border-dashed border-gray-200 rounded-xl cursor-pointer hover:border-deep-teal/40 hover:bg-teal-50/30 transition-colors bg-white"
           >
             <Plus className="w-6 h-6 text-gray-400" />
             <span className="text-xs text-gray-400">Add photos</span>
           </div>
         )}
 
-        {/* Progress */}
         {totalImages > 0 && (
           <div className="mt-3">
             <div className="w-full bg-gray-100 rounded-full h-0.5">
               <div
-                className="bg-deep-teal h-0.5 rounded-full transition-all duration-300"
+                className="bg-deep-teal h-0.5 rounded-full transition-transform duration-300"
                 style={{ width: `${(totalImages / maxFiles) * 100}%` }}
               />
             </div>

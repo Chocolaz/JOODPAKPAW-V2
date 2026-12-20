@@ -168,7 +168,7 @@ export function Step6({ onBack }: { onBack: () => void }) {
 
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <h3 className="text-xl font-medium text-deep-teal truncate">
+                    <h3 className="font-medium text-deep-teal truncate">
                       {petName}
                     </h3>
                     <span className="text-xs font-medium px-2.5 py-0.5 rounded-md bg-off-white text-deep-teal border border-[#323232]/10">

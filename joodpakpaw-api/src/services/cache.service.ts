@@ -33,6 +33,8 @@ else
 end
 `;
 
+const MAX_LOCAL_CACHE_ENTRIES = 2000;
+
 export class CacheService {
   private cache = new Map<string, CacheEntry<any>>();
   private locks = new Map<string, LockEntry>();
@@ -84,11 +86,9 @@ export class CacheService {
     if (this.isRedisReady()) {
       try {
         const raw = await this.redis!.get(key);
-        if (raw !== null) {
-          return JSON.parse(raw) as T;
-        }
+        return raw !== null ? (JSON.parse(raw) as T) : null;
       } catch {
-        // Fall through to in-memory cache
+        // Fall through to in-memory cache only on Redis error
       }
     }
 
@@ -115,6 +115,13 @@ export class CacheService {
   ): Promise<void> {
     const ttl = ttlSeconds !== undefined ? ttlSeconds : this.defaultTtlSeconds;
     const expiresAt = ttl > 0 ? Date.now() + ttl * 1000 : null;
+
+    if (!this.cache.has(key) && this.cache.size >= MAX_LOCAL_CACHE_ENTRIES) {
+      const oldestKey = this.cache.keys().next().value;
+      if (oldestKey !== undefined) {
+        this.cache.delete(oldestKey);
+      }
+    }
 
     this.cache.set(key, {
       value,
@@ -168,6 +175,7 @@ export class CacheService {
       try {
         let cursor = '0';
         const seen = new Set<string>();
+        let redisTotalDeleted = 0;
         do {
           const [nextCursor, keys] = await this.redis!.scan(
             cursor,
@@ -181,9 +189,10 @@ export class CacheService {
             const uncounted = keys.filter((k) => !seen.has(k));
             uncounted.forEach((k) => seen.add(k));
             const redisDeleted = await this.redis!.del(...keys);
-            deletedCount = Math.max(deletedCount, redisDeleted);
+            redisTotalDeleted += redisDeleted;
           }
         } while (cursor !== '0');
+        deletedCount = Math.max(deletedCount, redisTotalDeleted);
       } catch {
         // Keep in-memory deletion count
       }
@@ -238,6 +247,36 @@ export class CacheService {
       } catch {
         // Lock will expire automatically via TTL
       }
+    }
+  }
+
+  /**
+   * Atomically increments a rate-limit counter in Redis with windowMs TTL.
+   * Returns null when Redis is unconfigured or unavailable so the caller
+   * can fall back seamlessly to an in-memory store.
+   */
+  public async incrementRateLimit(
+    key: string,
+    windowMs: number
+  ): Promise<{ totalHits: number; resetTime: Date } | null> {
+    if (!this.isRedisReady()) {
+      return null;
+    }
+
+    const safeWindowMs = Math.max(1000, Math.ceil(windowMs));
+    try {
+      const totalHits = await this.redis!.incr(key);
+      let pttl = await this.redis!.pttl(key);
+      if (totalHits === 1 || pttl < 0) {
+        await this.redis!.pexpire(key, safeWindowMs);
+        pttl = safeWindowMs;
+      }
+      return {
+        totalHits,
+        resetTime: new Date(Date.now() + Math.max(0, pttl)),
+      };
+    } catch {
+      return null;
     }
   }
 

@@ -21,7 +21,7 @@ export default function ForgotPasswordPage() {
         <div className="mt-20 text-center mx-5">
           {isSubmitted ? (
             <>
-              <h1 className="text-4xl font-bold text-accent-orange mb-[25px]">
+              <h1 className="font-bold text-accent-orange mb-[25px]">
                 Check your email
               </h1>
               <div className="text-[20px]">
@@ -31,7 +31,7 @@ export default function ForgotPasswordPage() {
             </>
           ) : (
             <>
-              <h1 className="text-4xl font-bold text-accent-orange mb-[25px]">
+              <h1 className="font-bold text-accent-orange mb-[25px]">
                 Forgot your password?
               </h1>
               <div className="text-[20px]">
@@ -46,12 +46,12 @@ export default function ForgotPasswordPage() {
       <div className="hidden lg:block text-center mb-2 mt-2">
         {isSubmitted ? (
           <>
-            <h1 className="text-3xl xl:text-4xl font-bold text-accent-orange mb-2">Check your email</h1>
+            <h1 className="font-bold text-accent-orange mb-2">Check your email</h1>
             <p className="text-neutral-gray">We have sent a password reset link to <strong>{email}</strong></p>
           </>
         ) : (
           <>
-            <h1 className="text-3xl xl:text-4xl font-bold text-accent-orange mb-2">Forgot your password?</h1>
+            <h1 className="font-bold text-accent-orange mb-2">Forgot your password?</h1>
             <p className="text-neutral-gray">Enter your email and we&apos;ll send you a link to create a new password.</p>
           </>
         )}

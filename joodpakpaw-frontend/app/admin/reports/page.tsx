@@ -1,6 +1,7 @@
 'use client'
 
 import React, { useEffect, useState, useCallback, useRef } from 'react'
+import Image from 'next/image'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import {
@@ -276,8 +277,8 @@ function ReportPanel({
       toast.success(`Action taken: ${ACTION_CONFIG[pendingAction].label}`)
       onUpdated()
       onClose()
-    } catch (err: any) {
-      toast.error(err?.message || 'Failed to take action.')
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Failed to take action.')
     } finally {
       setActing(false)
     }
@@ -503,7 +504,13 @@ function ReportPanel({
                           onClick={() => setLightbox({ src: imgSrc, label: `Review photo ${idx + 1}` })}
                           className="relative w-16 h-16 rounded-lg overflow-hidden border border-gray-200 cursor-zoom-in"
                         >
-                          <img src={imgSrc} alt="" className="w-full h-full object-cover" />
+                          <Image
+                            src={imgSrc}
+                            alt={`Review photo ${idx + 1}`}
+                            fill
+                            sizes="64px"
+                            className="object-cover"
+                          />
                         </button>
                       ))}
                     </div>
@@ -707,14 +714,14 @@ function ReportPanel({
                       <button
                         onClick={handleCancelAction}
                         disabled={acting}
-                        className="py-2.5 rounded-lg border border-gray-200 bg-white text-gray-600 text-sm font-semibold hover:bg-gray-50 transition-all cursor-pointer disabled:opacity-40"
+                        className="py-2.5 rounded-lg border border-gray-200 bg-white text-gray-600 text-sm font-semibold hover:bg-gray-50 transition-colors cursor-pointer disabled:opacity-40"
                       >
                         Cancel
                       </button>
                       <button
                         onClick={handleConfirmClick}
                         disabled={acting || !adminNote.trim()}
-                        className={`flex items-center justify-center gap-2 py-2.5 rounded-lg text-sm font-semibold transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${ACTION_CONFIG[pendingAction].confirmClass}`}
+                        className={`flex items-center justify-center gap-2 py-2.5 rounded-lg text-sm font-semibold transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${ACTION_CONFIG[pendingAction].confirmClass}`}
                       >
                         {acting ? (
                           <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
@@ -761,7 +768,7 @@ function ReportPanel({
                           <button
                             key={action}
                             onClick={() => setPendingAction(action)}
-                            className={`flex items-center gap-2 w-full px-4 py-3 rounded-xl text-sm font-semibold transition-all cursor-pointer ${isDanger ? 'bg-red-600 text-white hover:bg-red-700 border-2 border-red-800/30' : cfg.buttonClass}`}
+                            className={`flex items-center gap-2 w-full px-4 py-3 rounded-xl text-sm font-semibold transition-colors cursor-pointer ${isDanger ? 'bg-red-600 text-white hover:bg-red-700 border-2 border-red-800/30' : cfg.buttonClass}`}
                           >
                             <Icon className="w-4 h-4 shrink-0" />
                             <span className="text-left">{displayLabel}</span>
@@ -796,7 +803,11 @@ function ReportPanel({
           handleConfirmAction()
         }}
         title="Deactivate All Properties?"
-        message="This will <strong>ban every property</strong> this host owns and <strong>cancel all bookings</strong>. This cannot be undone automatically."
+        message={
+          <>
+            This will <strong>ban every property</strong> this host owns and <strong>cancel all bookings</strong>. This cannot be undone automatically.
+          </>
+        }
         titleClassName="text-red-600"
         confirmButtonClassName="bg-red-600 hover:bg-red-700 text-white"
       />
@@ -920,7 +931,7 @@ export default function AdminReportsPage() {
             <button
               key={tab.key}
               onClick={() => setType(tab.key)}
-              className={`px-4 py-2 rounded-lg text-sm font-medium transition-all duration-150 cursor-pointer ${
+              className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors duration-150 cursor-pointer ${
                 active
                   ? 'bg-gray-900 text-white'
                   : 'text-gray-500 hover:bg-gray-100 hover:text-gray-800'
@@ -941,7 +952,7 @@ export default function AdminReportsPage() {
             <button
               key={tab.key}
               onClick={() => setStatus(tab.key)}
-              className={`px-3.5 py-1.5 rounded-lg text-sm font-medium transition-all duration-150 cursor-pointer ${
+              className={`px-3.5 py-1.5 rounded-lg text-sm font-medium transition-colors duration-150 cursor-pointer ${
                 active
                   ? tab.key === 'all'
                     ? 'bg-gray-900 text-white'

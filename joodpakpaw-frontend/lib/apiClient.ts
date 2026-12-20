@@ -60,6 +60,7 @@ async function request<T>({
   const config: RequestInit = {
     method,
     headers,
+    credentials: 'include',
     body: body instanceof FormData ? body : JSON.stringify(body),
     ...rest,
   }
@@ -67,10 +68,16 @@ async function request<T>({
   try {
     let response = await fetch(`${BASE_URL}${endpoint}`, config)
 
-    if (response.status === 401 && requiresAuth) {
+    if (response.status === 401 && (requiresAuth || (sendAuthIfAvailable && headers.has('Authorization')))) {
       const newAccessToken = await refreshAccessToken()
       if (newAccessToken && isSafeToken(newAccessToken)) {
         headers.set('Authorization', `Bearer ${newAccessToken}`)
+        config.headers = headers
+        response = await fetch(`${BASE_URL}${endpoint}`, config)
+      } else if (sendAuthIfAvailable && !requiresAuth) {
+        // Degrade gracefully to guest browsing on public/hybrid endpoints
+        clearTokens()
+        headers.delete('Authorization')
         config.headers = headers
         response = await fetch(`${BASE_URL}${endpoint}`, config)
       } else {

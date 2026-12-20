@@ -28,7 +28,7 @@ export default function ErrorPage({ error, reset }: ErrorPageProps) {
 
         <p className="text-xs font-medium text-gray-500 mb-2">JoodPakPaw</p>
 
-        <h1 className="font-baloo2 baloo2 text-2xl sm:text-3xl font-semibold text-deep-teal">
+        <h1 className="font-baloo2 baloo2 font-semibold text-deep-teal">
           Something went wrong
         </h1>
 

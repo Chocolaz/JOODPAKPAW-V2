@@ -17,6 +17,7 @@ import {
   getBookingDateBounds,
   getDatesInRange,
 } from '../services/bookingLifecycle.service';
+import { PUBLIC_USER_SELECT } from '../utils/safeUserSelect';
 /**
  * Safely converts any Date object, ISO string, or timestamp into an ISO string.
  * Falls back to current date or custom fallback if input is null or undefined.
@@ -597,8 +598,37 @@ export async function getProperties(
         : '';
     const isMlRecommendedSort = sortBy === 'recommended' && req.query.ids === undefined;
 
-    // Scope cache key by user & rounded geo when sortBy=recommended (prevents cross-user ranking leak)
-    const queryForCache: Record<string, unknown> = { ...req.query };
+    // Canonical allowlisted cache key (prevents unbounded heap growth from arbitrary query params)
+    const ALLOWED_CACHE_KEYS = [
+      'page',
+      'limit',
+      'search',
+      'province',
+      'propertyType',
+      'propertyTypeId',
+      'petTypes',
+      'petSizeId',
+      'petSizeCategoryId',
+      'petProfileIds',
+      'facilities',
+      'facilityIds',
+      'minPrice',
+      'maxPrice',
+      'checkIn',
+      'checkOut',
+      'sortBy',
+      'ids',
+      'numberOfPets',
+      'lat',
+      'lng',
+      'radiusKm',
+    ];
+    const queryForCache: Record<string, unknown> = {};
+    for (const k of ALLOWED_CACHE_KEYS) {
+      if (req.query[k] !== undefined && req.query[k] !== '') {
+        queryForCache[k] = String(req.query[k]).slice(0, 200);
+      }
+    }
     if (isMlRecommendedSort && userLocation) {
       queryForCache.lat = userLocation.lat.toFixed(2);
       queryForCache.lng = userLocation.lng.toFixed(2);
@@ -1085,9 +1115,10 @@ export async function getProperties(
         });
       }
     } else {
-      // Room-level availability & pet-safe eligibility path
+      // Room-level availability & pet-safe eligibility path (bounded to 500 candidates)
       const candidateProperties = await prisma.property.findMany({
         where: { AND: andConditions },
+        take: 500,
         include: {
           images: {
             where: { deletedAt: null },
@@ -1518,7 +1549,17 @@ export async function getFeaturedSections(
             },
             orderBy: { basePrice: 'asc' },
           },
-          host: true,
+          host: {
+            select: {
+              id: true,
+              firstName: true,
+              lastName: true,
+              visibleName: true,
+              avatar: true,
+              isVerifiedHost: true,
+              createdAt: true,
+            },
+          },
           bookings: {
             where: { deletedAt: null },
             select: {
@@ -1527,7 +1568,8 @@ export async function getFeaturedSections(
             },
           },
         },
-        orderBy: { createdAt: 'desc' },
+        orderBy: [{ bookingCount: 'desc' }, { avgRating: 'desc' }, { createdAt: 'desc' }],
+        take: 60,
       });
 
       const anonymousFavMap = new Map<number, number>();
@@ -1729,14 +1771,14 @@ export async function getPropertyById(
           },
           orderBy: { basePrice: 'asc' },
         },
-        host: true,
+        host: { select: PUBLIC_USER_SELECT },
         bookings: {
           where: {
             deletedAt: null,
             rating: { not: null },
           },
           include: {
-            guest: true,
+            guest: { select: PUBLIC_USER_SELECT },
             reviewImages: {
               where: { deletedAt: null },
               orderBy: { id: 'asc' },
@@ -1845,7 +1887,12 @@ export async function getHostProfile(
       where: { id: hostId },
     });
 
-    if (!hostUser || hostUser.deletedAt !== null) {
+    if (
+      !hostUser ||
+      hostUser.deletedAt !== null ||
+      hostUser.bannedAt !== null ||
+      hostUser.isBannedAllProperties
+    ) {
       throw new AppError('Host not found.', 404, 'DB-1002');
     }
 
@@ -1894,7 +1941,7 @@ export async function getHostProfile(
           },
           orderBy: { basePrice: 'asc' },
         },
-        host: true,
+        host: { select: PUBLIC_USER_SELECT },
         bookings: {
           where: {
             deletedAt: null,
@@ -1997,10 +2044,15 @@ export async function getHostReviews(
 
     const hostUser = await prisma.user.findUnique({
       where: { id: hostId },
-      select: { id: true, deletedAt: true },
+      select: { id: true, deletedAt: true, bannedAt: true, isBannedAllProperties: true },
     });
 
-    if (!hostUser || hostUser.deletedAt !== null) {
+    if (
+      !hostUser ||
+      hostUser.deletedAt !== null ||
+      hostUser.bannedAt !== null ||
+      hostUser.isBannedAllProperties
+    ) {
       throw new AppError('Host not found.', 404, 'DB-1002');
     }
 
@@ -2033,7 +2085,7 @@ export async function getHostReviews(
       prisma.booking.findMany({
         where: whereClause,
         include: {
-          guest: true,
+          guest: { select: PUBLIC_USER_SELECT },
           property: {
             select: {
               id: true,
@@ -2130,10 +2182,28 @@ export async function searchPropertyRoomCategories(
 
     const property = await prisma.property.findUnique({
       where: { id: propertyId },
-      select: { id: true, title: true, address: true, deletedAt: true },
+      select: {
+        id: true,
+        title: true,
+        address: true,
+        deletedAt: true,
+        isActive: true,
+        isBannedByAdmin: true,
+        host: {
+          select: { bannedAt: true, isBannedAllProperties: true, deletedAt: true },
+        },
+      },
     });
 
-    if (!property || property.deletedAt !== null) {
+    if (
+      !property ||
+      property.deletedAt !== null ||
+      !property.isActive ||
+      property.isBannedByAdmin ||
+      property.host?.deletedAt !== null ||
+      property.host?.bannedAt !== null ||
+      property.host?.isBannedAllProperties
+    ) {
       throw new AppError('Property not found.', 404, 'DB-1002');
     }
 

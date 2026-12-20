@@ -34,7 +34,7 @@ import {
   ShieldCheck,
 } from 'lucide-react'
 import { Skeleton } from '@/components/ui/skeleton'
-import { FavoriteDrawer } from './FavoriteDrawer'
+import { useFavoriteDrawer } from '@/app/_context/FavoriteDrawerContext'
 import { useAuth } from '@/app/_components/AuthContext'
 import {
   getFavoriteFolders,
@@ -80,6 +80,7 @@ export function PropertyCard({
   priority = false,
 }: PropertyCardProps) {
   const { user } = useAuth()
+  const { openFavoriteDrawer } = useFavoriteDrawer()
   const isOwner = Boolean(user && property.hostId === user.id)
 
   const imageUrls = useMemo(() => {
@@ -111,7 +112,6 @@ export function PropertyCard({
       : property.isFavorite
   const setIsHeartClicked = (val: boolean) =>
     setFavoriteOverride({ propVal: property.isFavorite, val })
-  const [isDrawerOpen, setIsDrawerOpen] = useState(false)
   const [currentFolderId, setCurrentFolderId] = useState<number | null>(
     favoriteFolderId ?? null
   )
@@ -210,11 +210,21 @@ export function PropertyCard({
           })
           setCurrentFolderId(targetFolder.id)
         }
+        const openDrawer = () =>
+          openFavoriteDrawer({
+            propertyId: property.id,
+            currentFolderId,
+            onSuccess: (folderId) => {
+              setIsHeartClicked(true)
+              if (folderId != null) setCurrentFolderId(folderId)
+            },
+          })
+
         setIsHeartClicked(true)
         toast.success(`Property added to ${folderName}`, {
           action: {
             label: 'change',
-            onClick: () => setIsDrawerOpen(true),
+            onClick: openDrawer,
           },
           actionButtonStyle: {
             color: 'gray',
@@ -225,7 +235,14 @@ export function PropertyCard({
       } catch (error) {
         if (error instanceof ApiError && error.code === 'FF-4101') {
           setIsHeartClicked(true)
-          setIsDrawerOpen(true)
+          openFavoriteDrawer({
+            propertyId: property.id,
+            currentFolderId,
+            onSuccess: (folderId) => {
+              setIsHeartClicked(true)
+              if (folderId != null) setCurrentFolderId(folderId)
+            },
+          })
         } else {
           toast.error('Failed to add to favorites.')
         }
@@ -311,7 +328,7 @@ export function PropertyCard({
 
         {/* Top-left Pet Policy Chip */}
         {showPetPolicyChip && petPolicy && (
-          <div className="pointer-events-none absolute top-2.5 left-2.5 px-2.5 py-1 bg-white/95 backdrop-blur-xs rounded-full text-xs font-medium text-deep-teal shadow-sm">
+          <div className="pointer-events-none absolute top-2.5 left-2.5 px-2.5 py-1 bg-white rounded-full text-xs font-medium text-deep-teal shadow-sm">
             {petPolicy}
           </div>
         )}
@@ -331,35 +348,23 @@ export function PropertyCard({
 
         {/* Top-right Heart Wishlist Button */}
         {showHeartIcon && (
-          <>
-            <button
-              type="button"
-              aria-label={
-                isHeartClicked ? 'Remove from favorites' : 'Save to favorites'
-              }
-              className="absolute top-2.5 right-2.5 p-1.5 rounded-full cursor-pointer bg-transparent border-none transition-transform duration-150 hover:scale-110 active:scale-95 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-deep-teal"
-              onClick={handleHeartClick}
-            >
-              <Heart
-                className={cn(
-                  'h-5 w-5 drop-shadow-xs',
-                  isHeartClicked
-                    ? 'text-white fill-accent-orange'
-                    : 'text-white fill-black/40'
-                )}
-              />
-            </button>
-            <FavoriteDrawer
-              propertyId={property.id}
-              isOpen={isDrawerOpen}
-              onOpenChange={setIsDrawerOpen}
-              currentFolderId={currentFolderId}
-              onSuccess={(folderId) => {
-                setIsHeartClicked(true)
-                if (folderId != null) setCurrentFolderId(folderId)
-              }}
+          <button
+            type="button"
+            aria-label={
+              isHeartClicked ? 'Remove from favorites' : 'Save to favorites'
+            }
+            className="absolute top-2.5 right-2.5 p-1.5 rounded-full cursor-pointer bg-transparent border-none transition-transform duration-150 hover:scale-110 active:scale-95 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-deep-teal"
+            onClick={handleHeartClick}
+          >
+            <Heart
+              className={cn(
+                'h-5 w-5 drop-shadow-xs',
+                isHeartClicked
+                  ? 'text-white fill-accent-orange'
+                  : 'text-white fill-black/40'
+              )}
             />
-          </>
+          </button>
         )}
 
         {/* Multi-Photo Hover Carousel Controls */}

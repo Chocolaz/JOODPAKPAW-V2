@@ -85,52 +85,51 @@ function parseIsoDay(raw?: string | null): Date | null {
 }
 
 export function BookingProvider({ children }: { children: React.ReactNode }) {
-  const getInitialBookingState = () => {
-    if (typeof window !== 'undefined') {
-      const savedState = sessionStorage.getItem('booking_state')
-      if (savedState) {
-        try {
-          const parsedState = JSON.parse(savedState)
-          if (parsedState.date?.from)
-            parsedState.date.from = new Date(parsedState.date.from)
-          if (parsedState.date?.to)
-            parsedState.date.to = new Date(parsedState.date.to)
-          return parsedState
-        } catch (e) {
-          console.error(
-            'Failed to parse saved booking state from sessionStorage',
-            e
-          )
-        }
-      }
-    }
-    return {
-      date: undefined,
-      selectedPetIds: [],
-      numberOfPets: 0,
-      petSizeId: undefined,
-      bookingData: {},
-    }
-  }
-
-  const initialState = React.useRef(getInitialBookingState()).current
-
-  const [date, setDate] = React.useState<DateRange | undefined>(
-    initialState.date
-  )
-  const [selectedPetIds, setSelectedPetIds] = React.useState<number[]>(
-    initialState.selectedPetIds ?? []
-  )
-  const [numberOfPets, setNumberOfPets] = React.useState<number>(
-    initialState.numberOfPets ?? 0
-  )
-  const [petSizeId, setPetSizeId] = React.useState<number | undefined>(
-    initialState.petSizeId
-  )
-
+  const [date, setDate] = React.useState<DateRange | undefined>(undefined)
+  const [selectedPetIds, setSelectedPetIds] = React.useState<number[]>([])
+  const [numberOfPets, setNumberOfPets] = React.useState<number>(0)
+  const [petSizeId, setPetSizeId] = React.useState<number | undefined>(undefined)
   const [bookingData, setBookingData] = React.useState<
     Record<string, Partial<BookingData>>
-  >(initialState.bookingData)
+  >({})
+  const hasHydratedRef = React.useRef(false)
+
+  // Hydrate booking state from sessionStorage after mount to avoid SSR hydration mismatches
+  React.useEffect(() => {
+    try {
+      const savedState = sessionStorage.getItem('booking_state')
+      if (savedState) {
+        const parsedState = JSON.parse(savedState)
+        if (parsedState.date?.from || parsedState.date?.to) {
+          setDate({
+            from: parsedState.date.from
+              ? new Date(parsedState.date.from)
+              : undefined,
+            to: parsedState.date.to ? new Date(parsedState.date.to) : undefined,
+          })
+        }
+        if (Array.isArray(parsedState.selectedPetIds)) {
+          setSelectedPetIds(parsedState.selectedPetIds)
+        }
+        if (typeof parsedState.numberOfPets === 'number') {
+          setNumberOfPets(parsedState.numberOfPets)
+        }
+        if (parsedState.petSizeId !== undefined) {
+          setPetSizeId(parsedState.petSizeId)
+        }
+        if (parsedState.bookingData && typeof parsedState.bookingData === 'object') {
+          setBookingData(parsedState.bookingData)
+        }
+      }
+    } catch (e) {
+      console.error(
+        'Failed to parse saved booking state from sessionStorage',
+        e
+      )
+    } finally {
+      hasHydratedRef.current = true
+    }
+  }, [])
 
   const [petProfiles, setPetProfiles] = React.useState<PetProfile[]>([])
   const [petProfilesLoading, setPetProfilesLoading] = React.useState(false)
@@ -209,6 +208,7 @@ export function BookingProvider({ children }: { children: React.ReactNode }) {
   }, [isAuthenticated, clearBookingState])
 
   React.useEffect(() => {
+    if (!hasHydratedRef.current) return
     if (typeof window !== 'undefined') {
       const stateToSave = {
         date,
@@ -330,14 +330,27 @@ export function BookingProvider({ children }: { children: React.ReactNode }) {
             ? Math.max(0, differenceInDays(toDate, fromDate))
             : 0
 
-        setBookingData((prev) => ({
-          ...prev,
-          [String(searchPropertyId)]: {
-            ...prev[String(searchPropertyId)],
-            roomCategories: normalizedCategories,
-            searchedNumberOfNights: nights,
-          },
-        }))
+        setBookingData((prev) => {
+          const propKey = String(searchPropertyId)
+          const existingSelected = prev[propKey]?.selectedRooms ?? {}
+          const clampedSelected: Record<string, number> = {}
+          for (const [roomIdStr, count] of Object.entries(existingSelected)) {
+            const cat = normalizedCategories.find((c) => String(c.id) === roomIdStr)
+            const avail = cat?.availability?.availableRooms ?? 0
+            if (cat && avail > 0 && typeof count === 'number' && count > 0) {
+              clampedSelected[roomIdStr] = Math.min(count, avail)
+            }
+          }
+          return {
+            ...prev,
+            [propKey]: {
+              ...prev[propKey],
+              roomCategories: normalizedCategories,
+              searchedNumberOfNights: nights,
+              selectedRooms: clampedSelected,
+            },
+          }
+        })
       } catch {
         setError('Failed to search for rooms.')
         toast.error('Failed to search for rooms.')

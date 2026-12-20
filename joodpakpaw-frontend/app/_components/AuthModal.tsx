@@ -1,12 +1,13 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { X, ArrowLeft } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { signIn, signUp, verifyOtp, resendOtp, forgotPassword } from '@/lib/api'
 import { useAuth } from '@/app/_components/AuthContext'
+import { sanitizeInternalPath } from '@/lib/navigation'
 import { getApiErrorMessages, ApiError } from '@/lib/errorHandling'
 import { isPasswordValid } from '@/lib/utils'
 import { useCooldown } from '@/lib/authenUtils'
@@ -57,7 +58,7 @@ function LoginStep({
         const user = await login(data.accessToken, data.refreshToken)
         const isAdmin = user?.role.some((r) => r.name === 'admin')
         onClose()
-        router.push(isAdmin ? '/admin/dashboard' : (options.returnUrl || '/'))
+        router.push(isAdmin ? '/admin/dashboard' : sanitizeInternalPath(options.returnUrl, '/'))
       }
     } catch (err) {
       const messages = getApiErrorMessages(err)
@@ -85,7 +86,7 @@ function LoginStep({
             priority
           />
         </div>
-        <h2 className="text-xl sm:text-2xl font-bold text-accent-orange">Login Here</h2>
+        <h2 className="font-bold text-accent-orange">Login Here</h2>
         <p className="text-xs sm:text-sm text-neutral-gray text-center max-w-xs sm:max-w-none">
           Glad to see you again! Let&apos;s find the perfect stay for your furry friend.
         </p>
@@ -221,7 +222,7 @@ function RegisterStep({
   return (
     <div className="space-y-5">
       <div className="text-center">
-        <h2 className="text-2xl font-bold text-accent-orange">Create Account</h2>
+        <h2 className="font-bold text-accent-orange">Create Account</h2>
         <p className="text-sm text-neutral-gray mt-1">Join JoodPakPaw today</p>
       </div>
       <form onSubmit={handleSubmit} className="space-y-3">
@@ -342,7 +343,7 @@ function VerifyOtpStep({
       if (data.accessToken && data.refreshToken) {
         await login(data.accessToken, data.refreshToken)
         onClose()
-        router.push(options.returnUrl || '/')
+        router.push(sanitizeInternalPath(options.returnUrl, '/'))
       }
     } catch {
       toast.error('Invalid or expired OTP. Please try again.')
@@ -365,7 +366,7 @@ function VerifyOtpStep({
   return (
     <div className="space-y-5">
       <div className="text-center">
-        <h2 className="text-2xl font-bold text-accent-orange">Verify your email</h2>
+        <h2 className="font-bold text-accent-orange">Verify your email</h2>
         <p className="text-sm text-neutral-gray mt-1">
           We&apos;ve sent a 6-digit code to{' '}
           <strong className="text-deep-teal">{email}</strong>
@@ -436,7 +437,7 @@ function ForgotStep({
   return (
     <div className="space-y-5">
       <div className="text-center">
-        <h2 className="text-2xl font-bold text-accent-orange">Forgot Password?</h2>
+        <h2 className="font-bold text-accent-orange">Forgot Password?</h2>
         <p className="text-sm text-neutral-gray mt-1">
           Enter your email and we&apos;ll send you a reset link.
         </p>
@@ -494,7 +495,7 @@ function ForgotSentStep({
         </svg>
       </div>
       <div>
-        <h2 className="text-2xl font-bold text-accent-orange">Check your email</h2>
+        <h2 className="font-bold text-accent-orange">Check your email</h2>
         <p className="text-sm text-neutral-gray mt-2">
           We&apos;ve sent a password reset link to{' '}
           <strong className="text-deep-teal">{options.email}</strong>
@@ -523,10 +524,24 @@ const BACK_STEPS: Partial<Record<AuthModalStep, AuthModalStep>> = {
 export function AuthModal({ isOpen, step, options, onClose, onStepChange }: AuthModalProps) {
   const backStep = BACK_STEPS[step]
 
+  useEffect(() => {
+    if (!isOpen) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [isOpen, onClose])
+
   return (
     <AnimatePresence>
       {isOpen && (
-        <div className="fixed inset-0 z-50">
+        <div
+          className="fixed inset-0 z-50"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Authentication dialog"
+        >
           <motion.div
             className="absolute inset-0 bg-black/60"
             initial={{ opacity: 0 }}
@@ -555,8 +570,10 @@ export function AuthModal({ isOpen, step, options, onClose, onStepChange }: Auth
               <div className="relative flex items-center justify-between px-4 sm:px-5 pt-4 shrink-0">
                 {backStep ? (
                   <button
+                    type="button"
+                    aria-label="Go back"
                     onClick={() => onStepChange(backStep)}
-                    className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-100 text-neutral-gray transition"
+                    className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-100 text-neutral-gray transition-colors"
                   >
                     <ArrowLeft className="w-4 h-4" />
                   </button>
@@ -564,8 +581,10 @@ export function AuthModal({ isOpen, step, options, onClose, onStepChange }: Auth
                   <div className="w-8" />
                 )}
                 <button
+                  type="button"
+                  aria-label="Close modal"
                   onClick={onClose}
-                  className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-100 text-neutral-gray transition"
+                  className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-100 text-neutral-gray transition-colors"
                 >
                   <X className="w-4 h-4" />
                 </button>

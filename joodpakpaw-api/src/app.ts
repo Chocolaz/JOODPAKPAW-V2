@@ -6,6 +6,7 @@ import { config } from './config/env';
 import { healthRouter } from './routes/health.routes';
 import { v1Router } from './routes/v1.routes';
 import { errorHandler, notFoundHandler } from './middlewares/errorHandler';
+import { generalApiLimiter } from './middlewares/rateLimiter';
 
 export function createApp(): Application {
   const app: Application = express();
@@ -20,13 +21,14 @@ export function createApp(): Application {
   );
 
   // CORS configuration
+  const isProdBoot =
+    process.env.NODE_ENV === 'production' || config.env === 'production';
   const allowedOrigins = Array.from(
     new Set(
       [
         config.frontendUrl,
         ...config.corsOrigins,
-        'http://localhost:3000',
-        'http://127.0.0.1:3000',
+        ...(isProdBoot ? [] : ['http://localhost:3000', 'http://127.0.0.1:3000']),
       ].filter(Boolean)
     )
   );
@@ -67,8 +69,8 @@ export function createApp(): Application {
   }
 
   // Body parsers
-  app.use(express.json({ limit: '20mb' }));
-  app.use(express.urlencoded({ extended: true, limit: '20mb' }));
+  app.use(express.json({ limit: '2mb' }));
+  app.use(express.urlencoded({ extended: true, limit: '2mb' }));
 
   // Root route
   app.get('/', (_req: Request, res: Response) => {
@@ -81,9 +83,12 @@ export function createApp(): Application {
     });
   });
 
-  // Health check routes (/health and /api/v1/health)
+  // Health check routes (/health and /api/v1/health) — never throttled
   app.use('/', healthRouter);
   app.use('/api/v1', healthRouter);
+
+  // General API rate limiting (Redis-backed with in-memory fallback)
+  app.use('/api/v1', generalApiLimiter);
 
   // API v1 routes
   app.use('/api/v1', v1Router);

@@ -40,8 +40,12 @@ export const config = {
     accessKey: process.env.S3_ACCESS_KEY || 'minioadmin',
     secretKey: process.env.S3_SECRET_KEY || 'minioadminpassword',
     bucket: process.env.S3_BUCKET || 'joodpakpaw-media',
+    privateBucket:
+      process.env.S3_PRIVATE_BUCKET ||
+      process.env.S3_BUCKET ||
+      'joodpakpaw-media',
     publicUrl: process.env.S3_PUBLIC_URL || '',
-    forcePathStyle: process.env.S3_FORCE_PATH_STYLE === 'true',
+    forcePathStyle: process.env.S3_FORCE_PATH_STYLE !== 'false',
   },
   jwt: {
     secret: process.env.JWT_SECRET || DEFAULT_JWT_SECRET,
@@ -51,6 +55,7 @@ export const config = {
   },
   mlServiceUrl: process.env.ML_SERVICE_URL || 'http://localhost:5000',
   mlTimeoutMs: parseInt(process.env.ML_TIMEOUT_MS || '1500', 10),
+  mlInternalSecret: (process.env.ML_INTERNAL_SECRET || '').trim(),
 };
 
 export interface ProductionSecretsConfig {

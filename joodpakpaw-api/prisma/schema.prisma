@@ -57,6 +57,8 @@ model User {
 
   @@index([isVerifiedHost])
   @@index([deletedAt])
+  @@index([bannedAt])
+  @@index([isBannedAllProperties])
   @@map("users")
 }
 
@@ -289,6 +291,7 @@ model RoomCategoryPet {
   pet            Pet          @relation(fields: [petId], references: [id], onDelete: Cascade)
 
   @@id([roomCategoryId, petId])
+  @@index([petId])
   @@map("room_has_pets")
 }
 
@@ -328,7 +331,6 @@ model RoomCategoryCalendar {
   bookingOrders    BookingOrder[]
 
   @@unique([roomCategoryId, date])
-  @@index([roomCategoryId, date])
   @@index([deletedAt])
   @@map("room_category_calendars")
 }
@@ -376,6 +378,7 @@ model PropertyFacility {
   facility   Facility @relation(fields: [facilityId], references: [id], onDelete: Cascade)
 
   @@id([propertyId, facilityId])
+  @@index([facilityId])
   @@map("properties_has_facilities")
 }
 
@@ -462,6 +465,7 @@ model BookingPetProfile {
   petProfile   PetProfile @relation(fields: [petProfileId], references: [id], onDelete: Cascade)
 
   @@id([bookingId, petProfileId])
+  @@index([petProfileId])
   @@map("booking_pet_profiles")
 }
 
@@ -625,7 +629,8 @@ model ChatMessage {
   sender      User                    @relation("SentChatMessages", fields: [senderId], references: [id], onDelete: Cascade)
   attachments ChatMessageAttachment[]
 
-  @@index([roomId])
+  @@index([roomId, createdAt])
+  @@index([roomId, readAt])
   @@index([senderId])
   @@index([createdAt])
   @@map("chat_messages")
@@ -693,6 +698,7 @@ model ActionLog {
 
   @@index([actorId])
   @@index([targetId])
+  @@index([modelName, recordId])
   @@index([createdAt])
   @@map("action_logs")
 }
@@ -791,6 +797,7 @@ model FavoriteProperty {
   property   Property       @relation(fields: [propertyId], references: [id], onDelete: Cascade)
 
   @@id([folderId, propertyId])
+  @@index([propertyId])
   @@map("favorite_properties")
 }
 
@@ -827,7 +834,8 @@ model Notification {
   role                 Role?               @relation(fields: [roleId], references: [id], onDelete: SetNull)
   action               NotificationAction? @relation(fields: [notificationActionId], references: [id], onDelete: SetNull)
 
-  @@index([userId])
+  @@index([userId, deletedAt, createdAt])
+  @@index([referenceTable, referenceId])
   @@index([isRead])
   @@index([deletedAt])
   @@map("notifications")
@@ -858,9 +866,9 @@ model UserBehavior {
   user               User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
   category           UserBehaviorCategory @relation(fields: [behaviorCategoryId], references: [id], onDelete: Cascade)
 
-  @@index([userId])
+  @@index([userId, referenceTable, behaviorCategoryId, createdAt])
+  @@index([referenceTable, createdAt])
   @@index([behaviorCategoryId])
-  @@index([referenceTable])
   @@index([createdAt])
   @@map("user_behaviors")
 }

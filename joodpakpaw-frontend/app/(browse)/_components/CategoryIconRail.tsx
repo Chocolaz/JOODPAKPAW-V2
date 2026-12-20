@@ -157,7 +157,7 @@ export function CategoryIconRail({
   }
 
   return (
-    <div className="sticky top-0 lg:top-16 xl:top-[72px] z-30 bg-white/95 backdrop-blur-sm border-b border-gray-100">
+    <div className="sticky top-0 lg:top-16 xl:top-[72px] z-30 bg-white border-b border-gray-100">
       <div className="max-w-[1440px] mx-auto px-5 lg:px-12 flex flex-col md:flex-row md:items-center md:justify-between gap-2 md:gap-4">
         {/* Scrollable Category Strip */}
         <div className="flex items-center gap-5 sm:gap-7 overflow-x-auto scrollbar-hide pt-2.5">

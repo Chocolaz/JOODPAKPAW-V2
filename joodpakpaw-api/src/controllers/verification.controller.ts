@@ -1,7 +1,11 @@
 import { Request, Response, NextFunction } from 'express';
 import { prisma } from '../database/prisma';
 import { AppError, FieldValidationError } from '../middlewares/errorHandler';
-import { uploadImageAsWebp, deleteObjectFromS3 } from '../services/storage.service';
+import {
+  uploadImageAsWebp,
+  deleteObjectFromS3,
+  resolvePrivateFileUrl,
+} from '../services/storage.service';
 import { createNotificationSafe } from '../services/notification.service';
 import { evaluateKycAutoApproval } from '../services/kycPreScreen.service';
 
@@ -63,11 +67,19 @@ export async function getMyVerification(
       orderBy: { id: 'desc' },
     });
 
+    const resolvedVerification = verification
+      ? {
+          ...verification,
+          idPhoto: await resolvePrivateFileUrl(verification.idPhoto),
+          selfieWithId: await resolvePrivateFileUrl(verification.selfieWithId),
+        }
+      : null;
+
     res.status(200).json({
       code: 'S-0000',
       message: 'Success',
       data: {
-        verification: verification ?? null,
+        verification: resolvedVerification,
       },
     });
   } catch (error) {
@@ -138,21 +150,11 @@ export async function submitVerification(
       orderBy: { id: 'desc' },
     });
 
-    // Convert both images to .webp and upload to S3/MinIO
+    // Convert both images to .webp and upload to S3/MinIO (supports private bucket when S3_PRIVATE_BUCKET is set)
     const [idPhotoUrl, selfieUrl] = await Promise.all([
-      uploadImageAsWebp(idPhotoFile!.buffer, 'verifications', idPhotoFile!.originalname),
-      uploadImageAsWebp(selfieFile!.buffer, 'verifications', selfieFile!.originalname),
+      uploadImageAsWebp(idPhotoFile!.buffer, 'verifications', idPhotoFile!.originalname, { privateBucket: true }),
+      uploadImageAsWebp(selfieFile!.buffer, 'verifications', selfieFile!.originalname, { privateBucket: true }),
     ]);
-
-    // Resubmission S3 GC: Purge old rejected photos from S3
-    if (prevRejected) {
-      if (prevRejected.idPhoto) {
-        void deleteObjectFromS3(prevRejected.idPhoto);
-      }
-      if (prevRejected.selfieWithId) {
-        void deleteObjectFromS3(prevRejected.selfieWithId);
-      }
-    }
 
     // Run risk-based automated KYC pre-screening (safe fallback to 'pending' when unconfigured/ambiguous)
     const [hasBannedProperty, userProfile] = await Promise.all([
@@ -178,8 +180,29 @@ export async function submitVerification(
     });
     console.log('[KYC PreScreen]', { userId: req.user.id, ...preScreen });
 
-    const verification = await prisma.$transaction(async (tx) => {
-      const created = await tx.userVerification.create({
+    let verification;
+    try {
+      verification = await prisma.$transaction(async (tx) => {
+        try {
+          await tx.$queryRawUnsafe(`SELECT id FROM users WHERE id = $1 FOR UPDATE`, req.user!.id);
+        } catch {
+          // Mock / fallback
+        }
+        const existingActive = await tx.userVerification.findFirst({
+          where: {
+            userId: req.user!.id,
+            status: { in: ['pending', 'approved'] },
+          },
+        });
+        if (existingActive) {
+          throw new AppError(
+            'Verification request is already pending or approved.',
+            409,
+            'B-4001'
+          );
+        }
+
+        const created = await tx.userVerification.create({
         data: {
           userId: req.user!.id,
           status: preScreen.autoApproved ? 'approved' : 'pending',
@@ -240,8 +263,23 @@ export async function submitVerification(
         });
       }
 
-      return created;
-    });
+        return created;
+      });
+    } catch (txErr) {
+      void deleteObjectFromS3(idPhotoUrl, 'verifications', { privateBucket: true });
+      void deleteObjectFromS3(selfieUrl, 'verifications', { privateBucket: true });
+      throw txErr;
+    }
+
+    // Resubmission S3 GC: Purge old rejected photos ONLY after DB commit succeeds
+    if (prevRejected) {
+      if (prevRejected.idPhoto) {
+        void deleteObjectFromS3(prevRejected.idPhoto, 'verifications', { privateBucket: true });
+      }
+      if (prevRejected.selfieWithId) {
+        void deleteObjectFromS3(prevRejected.selfieWithId, 'verifications', { privateBucket: true });
+      }
+    }
 
     if (preScreen.autoApproved) {
       await createNotificationSafe({
@@ -329,11 +367,18 @@ export async function getAdminVerifications(
     ]);
 
     const totalPages = Math.ceil(totalRows / limit) || 1;
+    const resolvedRows = await Promise.all(
+      rows.map(async (row) => ({
+        ...row,
+        idPhoto: await resolvePrivateFileUrl(row.idPhoto),
+        selfieWithId: await resolvePrivateFileUrl(row.selfieWithId),
+      }))
+    );
 
     res.status(200).json({
       code: 'S-0000',
       message: 'Success',
-      data: rows,
+      data: resolvedRows,
       pagination: {
         page,
         limit,
@@ -397,12 +442,19 @@ export async function getAdminVerificationById(
       select: { action: true, messages: true },
     });
 
+    const [resolvedIdPhoto, resolvedSelfie] = await Promise.all([
+      resolvePrivateFileUrl(verification.idPhoto),
+      resolvePrivateFileUrl(verification.selfieWithId),
+    ]);
+
     res.status(200).json({
       code: 'S-0000',
       message: 'Success',
       data: {
         verification: {
           ...verification,
+          idPhoto: resolvedIdPhoto,
+          selfieWithId: resolvedSelfie,
           autoScreenReason:
             autoLog?.action === 'auto_screen_flagged' ? autoLog.messages : null,
           isAutoApproved: autoLog?.action === 'auto_approve_verification',

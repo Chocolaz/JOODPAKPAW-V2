@@ -63,6 +63,13 @@ jobs:
       - name: Build API
         run: npx tsc
 
+      - name: Run backend smoke test suite
+        env:
+          NODE_ENV: test
+          SKIP_LIVE_DB_TESTS: 'true'
+          DATABASE_URL: postgresql://test:test@localhost:5432/test?schema=public
+        run: npm test
+
   frontend-build:
     name: Frontend Lint, Typecheck & Build (Node 22)
     runs-on: ubuntu-latest
@@ -81,10 +88,9 @@ jobs:
           cache-dependency-path: joodpakpaw-frontend/package-lock.json
 
       - name: Install dependencies
-        run: npm ci --legacy-peer-deps
+        run: npm ci
 
-      - name: Run ESLint (non-blocking report)
-        continue-on-error: true
+      - name: Run ESLint
         run: npm run lint
 
       - name: Generate Next.js types (next-env.d.ts)

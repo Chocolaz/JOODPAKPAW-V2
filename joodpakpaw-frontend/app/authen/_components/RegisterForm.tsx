@@ -83,8 +83,8 @@ export default function RegisterForm() {
         phone,
       })
       const verifyUrl = returnUrl
-        ? `/authen/verify-otp?email=${email}&returnUrl=${encodeURIComponent(returnUrl)}`
-        : `/authen/verify-otp?email=${email}`
+        ? `/authen/verify-otp?email=${encodeURIComponent(email)}&returnUrl=${encodeURIComponent(returnUrl)}`
+        : `/authen/verify-otp?email=${encodeURIComponent(email)}`
       router.push(verifyUrl)
     } catch (error: unknown) {
       console.error('Sign up failed:', error)

@@ -68,7 +68,7 @@ services:
         sync: false
       - key: ML_INTERNAL_SECRET
         sync: false
-      - key: GEMINI_API_KEY
+      - key: S3_PRIVATE_BUCKET
         sync: false
       - key: BREVO_API_KEY
         sync: false

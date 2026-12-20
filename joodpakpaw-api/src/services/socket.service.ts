@@ -25,7 +25,7 @@ function isOriginAllowed(origin: string | undefined): boolean {
   }
 
   const isVercelOrigin = /^https:\/\/[a-zA-Z0-9_-]+\.vercel\.app$/.test(origin);
-  if (isVercelOrigin && (config.frontendUrl.includes('vercel.app') || !isProd)) {
+  if (isVercelOrigin && !isProd) {
     return true;
   }
 
@@ -154,6 +154,20 @@ export function emitToUser(userId: number, event: string, payload: unknown): voi
     io.to(`user:${userId}`).emit(event, payload);
   } catch (err) {
     console.warn(`[Socket.IO] Failed to emit "${event}" to user ${userId}:`, err);
+  }
+}
+
+/**
+ * Forcefully disconnects all active sockets belonging to a user (e.g. upon account ban).
+ */
+export function disconnectUserSockets(userId: number): void {
+  if (!io || !userId) {
+    return;
+  }
+  try {
+    io.in(`user:${userId}`).disconnectSockets(true);
+  } catch (err) {
+    console.warn(`[Socket.IO] Failed to disconnect sockets for user ${userId}:`, err);
   }
 }
 
