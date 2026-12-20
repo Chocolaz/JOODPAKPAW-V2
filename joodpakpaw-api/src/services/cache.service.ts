@@ -251,6 +251,36 @@ export class CacheService {
   }
 
   /**
+   * Atomically increments a rate-limit counter in Redis with windowMs TTL.
+   * Returns null when Redis is unconfigured or unavailable so the caller
+   * can fall back seamlessly to an in-memory store.
+   */
+  public async incrementRateLimit(
+    key: string,
+    windowMs: number
+  ): Promise<{ totalHits: number; resetTime: Date } | null> {
+    if (!this.isRedisReady()) {
+      return null;
+    }
+
+    const safeWindowMs = Math.max(1000, Math.ceil(windowMs));
+    try {
+      const totalHits = await this.redis!.incr(key);
+      let pttl = await this.redis!.pttl(key);
+      if (totalHits === 1 || pttl < 0) {
+        await this.redis!.pexpire(key, safeWindowMs);
+        pttl = safeWindowMs;
+      }
+      return {
+        totalHits,
+        resetTime: new Date(Date.now() + Math.max(0, pttl)),
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  /**
    * Checks real Redis connectivity (with 1000ms bounded timeout) for /health reporting.
    */
   public async ping(): Promise<RedisPingStatus> {

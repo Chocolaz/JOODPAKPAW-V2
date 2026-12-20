@@ -17,6 +17,7 @@ import {
   getBookingDateBounds,
   getDatesInRange,
 } from '../services/bookingLifecycle.service';
+import { PUBLIC_USER_SELECT } from '../utils/safeUserSelect';
 /**
  * Safely converts any Date object, ISO string, or timestamp into an ISO string.
  * Falls back to current date or custom fallback if input is null or undefined.
@@ -1770,14 +1771,14 @@ export async function getPropertyById(
           },
           orderBy: { basePrice: 'asc' },
         },
-        host: true,
+        host: { select: PUBLIC_USER_SELECT },
         bookings: {
           where: {
             deletedAt: null,
             rating: { not: null },
           },
           include: {
-            guest: true,
+            guest: { select: PUBLIC_USER_SELECT },
             reviewImages: {
               where: { deletedAt: null },
               orderBy: { id: 'asc' },
@@ -1940,7 +1941,7 @@ export async function getHostProfile(
           },
           orderBy: { basePrice: 'asc' },
         },
-        host: true,
+        host: { select: PUBLIC_USER_SELECT },
         bookings: {
           where: {
             deletedAt: null,
@@ -2084,7 +2085,7 @@ export async function getHostReviews(
       prisma.booking.findMany({
         where: whereClause,
         include: {
-          guest: true,
+          guest: { select: PUBLIC_USER_SELECT },
           property: {
             select: {
               id: true,

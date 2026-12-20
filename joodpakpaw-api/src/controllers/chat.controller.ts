@@ -6,6 +6,7 @@ import {
   deleteObjectFromS3,
 } from '../services/storage.service';
 import { emitToUser } from '../services/socket.service';
+import { PUBLIC_USER_SELECT } from '../utils/safeUserSelect';
 
 export interface ChatUserDto {
   id: number;
@@ -310,7 +311,7 @@ export async function createChatRoom(
           orderBy: { createdAt: 'desc' },
           include: {
             attachments: true,
-            sender: true,
+            sender: { select: PUBLIC_USER_SELECT },
           },
         },
       },
@@ -342,7 +343,7 @@ export async function createChatRoom(
             orderBy: { createdAt: 'desc' },
             include: {
               attachments: true,
-              sender: true,
+              sender: { select: PUBLIC_USER_SELECT },
             },
           },
         },
@@ -381,7 +382,7 @@ export async function createChatRoom(
             },
           },
           include: {
-            sender: true,
+            sender: { select: PUBLIC_USER_SELECT },
             attachments: true,
           },
         });
@@ -516,7 +517,7 @@ export async function getChatRooms(
           orderBy: { createdAt: 'desc' },
           include: {
             attachments: true,
-            sender: true,
+            sender: { select: PUBLIC_USER_SELECT },
           },
         },
       },
@@ -813,7 +814,7 @@ export async function sendChatMessage(
           },
         },
         include: {
-          sender: true,
+          sender: { select: PUBLIC_USER_SELECT },
           attachments: true,
         },
       });

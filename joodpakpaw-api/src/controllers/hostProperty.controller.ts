@@ -20,6 +20,7 @@ import {
   getBookingDateBounds,
   reconcileLifecycleBookings,
 } from '../services/bookingLifecycle.service';
+import { SAFE_USER_SELECT } from '../utils/safeUserSelect';
 
 function isAdminUser(req: Request): boolean {
   return Boolean(
@@ -136,14 +137,14 @@ async function fetchFullHostProperty(propertyId: number) {
         },
         orderBy: { basePrice: 'asc' },
       },
-      host: true,
+      host: { select: SAFE_USER_SELECT },
       bookings: {
         where: {
           deletedAt: null,
           rating: { not: null },
         },
         include: {
-          guest: true,
+          guest: { select: SAFE_USER_SELECT },
           reviewImages: {
             where: { deletedAt: null },
             orderBy: { id: 'asc' },
@@ -294,14 +295,14 @@ export async function getHostProperties(
           },
           orderBy: { basePrice: 'asc' },
         },
-        host: true,
+        host: { select: SAFE_USER_SELECT },
         bookings: {
           where: {
             deletedAt: null,
             rating: { not: null },
           },
           include: {
-            guest: true,
+            guest: { select: SAFE_USER_SELECT },
             reviewImages: {
               where: { deletedAt: null },
               orderBy: { id: 'asc' },
@@ -928,7 +929,7 @@ export async function updateHostPropertyIsActive(
     const existing = await prisma.property.findUnique({
       where: { id: propertyId },
       include: {
-        host: true,
+        host: { select: SAFE_USER_SELECT },
       },
     });
 

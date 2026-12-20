@@ -15,6 +15,7 @@ import {
   recordUserBehaviorSafe,
 } from '../services/recommendation.service';
 import { createNotificationSafe } from '../services/notification.service';
+import { SAFE_USER_SELECT } from '../utils/safeUserSelect';
 import {
   REVIEWABLE_STATUSES,
   REVIEW_WINDOW_DAYS,
@@ -345,7 +346,7 @@ function extractUploadedFiles(req: Request): Express.Multer.File[] {
 }
 
 const BOOKING_DETAIL_INCLUDE = {
-  guest: true,
+  guest: { select: SAFE_USER_SELECT },
   property: true,
   bookingOrders: {
     include: {
@@ -522,7 +523,7 @@ export async function createBooking(
       },
       include: {
         property: {
-          include: { host: true },
+          include: { host: { select: SAFE_USER_SELECT } },
         },
         pets: { include: { pet: true } },
         petSizeCategory: true,
@@ -925,7 +926,7 @@ export async function confirmBookingPayment(
       include: {
         bookingOrders: true,
         property: {
-          include: { host: true },
+          include: { host: { select: SAFE_USER_SELECT } },
         },
       },
     });
@@ -1002,11 +1003,13 @@ export async function confirmBookingPayment(
       booking.property ??
       (await prisma.property.findUnique({
         where: { id: booking.propertyId },
-        include: { host: true },
+        include: { host: { select: SAFE_USER_SELECT } },
       }));
     const host =
       prop?.host ??
-      (prop?.hostId ? await prisma.user.findUnique({ where: { id: prop.hostId } }) : null);
+      (prop?.hostId
+        ? await prisma.user.findUnique({ where: { id: prop.hostId }, select: SAFE_USER_SELECT })
+        : null);
 
     const isPropertyUnavailable =
       !prop ||
@@ -1871,7 +1874,7 @@ export async function acceptHostBooking(
         const booking = await tx.booking.findUnique({
           where: { id: bookingId },
           include: {
-            property: { include: { host: true } },
+            property: { include: { host: { select: SAFE_USER_SELECT } } },
             bookingOrders: true,
           },
         });

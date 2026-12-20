@@ -60,6 +60,7 @@ async function request<T>({
   const config: RequestInit = {
     method,
     headers,
+    credentials: 'include',
     body: body instanceof FormData ? body : JSON.stringify(body),
     ...rest,
   }

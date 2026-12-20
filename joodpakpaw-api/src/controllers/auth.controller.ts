@@ -19,6 +19,50 @@ function isProductionEnv(): boolean {
   return process.env.NODE_ENV === 'production' || config.env === 'production';
 }
 
+const REFRESH_COOKIE_NAME = 'joodpakpaw_rt';
+
+function setRefreshCookie(res: Response, token: string): void {
+  const isProd = isProductionEnv();
+  const maxAgeMs = parseDurationToSeconds(config.jwt.refreshExpiresIn) * 1000;
+  res.cookie(REFRESH_COOKIE_NAME, token, {
+    httpOnly: true,
+    secure: isProd,
+    sameSite: isProd ? 'none' : 'lax',
+    path: '/api/v1/auth',
+    maxAge: maxAgeMs,
+  });
+}
+
+function clearRefreshCookie(res: Response): void {
+  const isProd = isProductionEnv();
+  res.clearCookie(REFRESH_COOKIE_NAME, {
+    httpOnly: true,
+    secure: isProd,
+    sameSite: isProd ? 'none' : 'lax',
+    path: '/api/v1/auth',
+  });
+}
+
+function extractRefreshCookie(req: Request): string | undefined {
+  const raw = req.headers.cookie;
+  if (!raw) return undefined;
+  const parts = raw.split(';');
+  for (const part of parts) {
+    const idx = part.indexOf('=');
+    if (idx === -1) continue;
+    const key = part.slice(0, idx).trim();
+    if (key === REFRESH_COOKIE_NAME) {
+      const value = part.slice(idx + 1).trim();
+      try {
+        return decodeURIComponent(value);
+      } catch {
+        return value;
+      }
+    }
+  }
+  return undefined;
+}
+
 function hashSecretToken(token: string): string {
   return crypto.createHash('sha256').update(token).digest('hex');
 }
@@ -455,6 +499,8 @@ export async function verifyOtp(
     const { accessToken, refreshToken, expiresIn, tokenType, roles } =
       await issueTokens(updatedUser);
 
+    setRefreshCookie(res, refreshToken);
+
     const userPayload = {
       id: updatedUser.id,
       email: updatedUser.email,
@@ -649,6 +695,8 @@ export async function signIn(
     const { accessToken, refreshToken, expiresIn, tokenType, roles } =
       await issueTokens(user);
 
+    setRefreshCookie(res, refreshToken);
+
     const userPayload = {
       id: user.id,
       email: user.email,
@@ -685,9 +733,10 @@ export async function refreshToken(
   next: NextFunction
 ): Promise<void> {
   try {
-    const { refreshToken: token } = req.body || {};
+    const token = req.body?.refreshToken || extractRefreshCookie(req);
 
     if (!token || typeof token !== 'string') {
+      clearRefreshCookie(res);
       throw new AppError('Refresh token is required.', 401, 'A-3005');
     }
 
@@ -701,16 +750,19 @@ export async function refreshToken(
         iat?: number;
       };
     } catch (_err) {
+      clearRefreshCookie(res);
       throw new AppError('Invalid or expired refresh token.', 401, 'A-3005');
     }
 
     if (!decoded || typeof decoded.userId !== 'number' || decoded.type !== 'refresh') {
+      clearRefreshCookie(res);
       throw new AppError('Invalid refresh token payload.', 401, 'A-3005');
     }
 
     if (decoded.jti) {
       const stored = await cacheService.get<{ userId: number }>(`auth:rt:${decoded.jti}`);
       if (!stored || stored.userId !== decoded.userId) {
+        clearRefreshCookie(res);
         throw new AppError('Refresh token has been revoked or already used.', 401, 'A-3005');
       }
     }
@@ -719,6 +771,7 @@ export async function refreshToken(
       `auth:rt_revoked_before:${decoded.userId}`
     );
     if (revokedBefore && decoded.iat && decoded.iat * 1000 < revokedBefore) {
+      clearRefreshCookie(res);
       throw new AppError('Refresh token has been revoked.', 401, 'A-3005');
     }
 
@@ -746,6 +799,8 @@ export async function refreshToken(
     }
 
     const issued = await issueTokens(user);
+
+    setRefreshCookie(res, issued.refreshToken);
 
     res.status(200).json({
       code: 'S-0000',
@@ -1432,7 +1487,7 @@ export async function signOut(
       throw new AppError('Authentication required.', 401, 'A-3005');
     }
 
-    const { refreshToken: token } = req.body || {};
+    const token = req.body?.refreshToken || extractRefreshCookie(req);
     if (token && typeof token === 'string') {
       try {
         const decoded = jwt.verify(token, config.jwt.refreshSecret) as {
@@ -1453,6 +1508,8 @@ export async function signOut(
       Date.now(),
       parseDurationToSeconds(config.jwt.refreshExpiresIn)
     );
+
+    clearRefreshCookie(res);
 
     res.status(200).json({
       code: 'S-0000',
