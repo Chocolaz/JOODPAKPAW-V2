@@ -931,7 +931,7 @@ export async function handleReportAction(
     // 1. S3 Garbage Collection on deleted review images
     if (reviewImageUrlsToDelete.length > 0) {
       void Promise.allSettled(
-        reviewImageUrlsToDelete.map((url) => deleteObjectFromS3(url))
+        reviewImageUrlsToDelete.map((url) => deleteObjectFromS3(url, 'reviews'))
       );
     }
 

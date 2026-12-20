@@ -2,7 +2,11 @@ import { Request, Response, NextFunction } from 'express';
 import path from 'path';
 import { prisma } from '../database/prisma';
 import { AppError, FieldValidationError } from '../middlewares/errorHandler';
-import { uploadMultipleImagesAsWebp, deleteObjectFromS3 } from '../services/storage.service';
+import {
+  uploadMultipleImagesAsWebp,
+  deleteObjectFromS3,
+  isAllowedClientImageUrl,
+} from '../services/storage.service';
 import {
   formatPropertyDto,
   invalidatePropertyCaches,
@@ -515,9 +519,10 @@ export async function createHostProperty(
       body.images.every((item: unknown) => typeof item === 'string')
     ) {
       for (const [idx, url] of (body.images as string[]).entries()) {
+        if (!isAllowedClientImageUrl(url)) continue;
         imageRecords.push({
           fileName: `property-${idx + 1}.webp`,
-          filePath: url,
+          filePath: url.trim(),
           fileContentType: 'image/webp',
           fileExtensionName: 'webp',
           fileSize: 0,
@@ -759,7 +764,7 @@ export async function updateHostProperty(
       });
       for (const img of imagesToDelete) {
         if (img.filePath) {
-          await deleteObjectFromS3(img.filePath);
+          await deleteObjectFromS3(img.filePath, 'properties');
         }
       }
     }
@@ -1258,9 +1263,10 @@ export async function createHostRoomCategory(
       body.images.every((item: unknown) => typeof item === 'string')
     ) {
       for (const [idx, url] of (body.images as string[]).entries()) {
+        if (!isAllowedClientImageUrl(url)) continue;
         imageRecords.push({
           fileName: `room-${idx + 1}.webp`,
-          filePath: url,
+          filePath: url.trim(),
           fileContentType: 'image/webp',
           fileExtensionName: 'webp',
           fileSize: 0,
@@ -1551,7 +1557,7 @@ export async function updateHostRoomCategory(
       });
       for (const img of roomImagesToDelete) {
         if (img.filePath) {
-          await deleteObjectFromS3(img.filePath);
+          await deleteObjectFromS3(img.filePath, 'room-categories');
         }
       }
     }

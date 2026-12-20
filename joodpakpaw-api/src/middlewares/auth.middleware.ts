@@ -43,6 +43,16 @@ declare global {
   }
 }
 
+function isTransientDbError(err: unknown): boolean {
+  const code = (err as { code?: string })?.code;
+  return (
+    code === 'P1001' ||
+    code === 'P1002' ||
+    code === 'P1017' ||
+    code === 'P2024'
+  );
+}
+
 function resolvePrimaryRole(roles: UserRoleInfo[], isBecomeToHost: boolean): UserRoleInfo {
   const adminRole = roles.find((r) => r.name.toLowerCase() === 'admin');
   if (adminRole) return adminRole;
@@ -108,7 +118,11 @@ export async function authenticateToken(
       return;
     }
 
-    if (!decoded || typeof decoded.userId !== 'number') {
+    if (
+      !decoded ||
+      typeof decoded.userId !== 'number' ||
+      (decoded.type !== undefined && decoded.type !== 'access')
+    ) {
       res.status(401).json({
         success: false,
         code: 'A-3005',
@@ -139,7 +153,7 @@ export async function authenticateToken(
         break;
       } catch (err) {
         attempts++;
-        if (attempts >= 2) throw err;
+        if (attempts >= 2 || !isTransientDbError(err)) throw err;
         await new Promise((resolve) => setTimeout(resolve, 800));
       }
     }
@@ -219,7 +233,11 @@ export async function optionalAuthenticateToken(
       return;
     }
 
-    if (!decoded || typeof decoded.userId !== 'number') {
+    if (
+      !decoded ||
+      typeof decoded.userId !== 'number' ||
+      (decoded.type !== undefined && decoded.type !== 'access')
+    ) {
       next();
       return;
     }
@@ -240,9 +258,9 @@ export async function optionalAuthenticateToken(
           },
         });
         break;
-      } catch (_err) {
+      } catch (err) {
         attempts++;
-        if (attempts >= 2) {
+        if (attempts >= 2 || !isTransientDbError(err)) {
           next();
           return;
         }

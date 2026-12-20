@@ -1019,7 +1019,7 @@ export async function confirmBookingPayment(
     } catch (txErr) {
       if (newlyUploadedSlipUrl) {
         try {
-          await deleteObjectFromS3(newlyUploadedSlipUrl);
+          await deleteObjectFromS3(newlyUploadedSlipUrl, 'slips');
         } catch (gcErr) {
           console.warn('Failed to clean up orphaned payment slip from S3:', gcErr);
         }
@@ -1029,7 +1029,7 @@ export async function confirmBookingPayment(
 
     if (newlyUploadedSlipUrl && oldSlipUrl && oldSlipUrl !== newlyUploadedSlipUrl) {
       try {
-        await deleteObjectFromS3(oldSlipUrl);
+        await deleteObjectFromS3(oldSlipUrl, 'slips');
       } catch (oldErr) {
         console.warn('Failed to delete superseded payment slip from S3:', oldErr);
       }
@@ -2092,7 +2092,7 @@ export async function submitBookingReview(
     });
   } catch (error) {
     if (uploadedUrls.length > 0) {
-      await Promise.allSettled(uploadedUrls.map((url) => deleteObjectFromS3(url)));
+      await Promise.allSettled(uploadedUrls.map((url) => deleteObjectFromS3(url, 'reviews')));
     }
     next(error);
   }

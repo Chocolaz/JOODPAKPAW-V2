@@ -54,3 +54,39 @@ export const forgotPasswordLimiter = rateLimit({
     'Too many password reset requests. Please try again after 15 minutes.'
   ),
 });
+
+/**
+ * 10 requests per 15 minutes for /verify-otp
+ */
+export const otpVerifyLimiter = rateLimit({
+  ...defaultOptions,
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  handler: createLimiterHandler(
+    'Too many OTP verification attempts. Please try again after 15 minutes.'
+  ),
+});
+
+/**
+ * 10 requests per 15 minutes for /reset-password
+ */
+export const passwordResetLimiter = rateLimit({
+  ...defaultOptions,
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  handler: createLimiterHandler(
+    'Too many password reset attempts. Please try again after 15 minutes.'
+  ),
+});
+
+/**
+ * 30 requests per 15 minutes for /refresh-token
+ */
+export const refreshTokenLimiter = rateLimit({
+  ...defaultOptions,
+  windowMs: 15 * 60 * 1000,
+  limit: 30,
+  handler: createLimiterHandler(
+    'Too many token refresh requests. Please try again later.'
+  ),
+});

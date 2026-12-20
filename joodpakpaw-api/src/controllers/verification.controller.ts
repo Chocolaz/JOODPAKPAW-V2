@@ -147,10 +147,10 @@ export async function submitVerification(
     // Resubmission S3 GC: Purge old rejected photos from S3
     if (prevRejected) {
       if (prevRejected.idPhoto) {
-        void deleteObjectFromS3(prevRejected.idPhoto);
+        void deleteObjectFromS3(prevRejected.idPhoto, 'verifications', { privateBucket: true });
       }
       if (prevRejected.selfieWithId) {
-        void deleteObjectFromS3(prevRejected.selfieWithId);
+        void deleteObjectFromS3(prevRejected.selfieWithId, 'verifications', { privateBucket: true });
       }
     }
 

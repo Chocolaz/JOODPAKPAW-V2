@@ -6,7 +6,12 @@ import { prisma } from '../database/prisma';
 import { config } from '../config/env';
 import { AppError, FieldValidationError } from '../middlewares/errorHandler';
 import { UserRoleInfo } from '../middlewares/auth.middleware';
-import { uploadImageAsWebp, deleteObjectFromS3 } from '../services/storage.service';
+import {
+  uploadImageAsWebp,
+  deleteObjectFromS3,
+  isAllowedClientImageUrl,
+} from '../services/storage.service';
+import { cacheService } from '../services/cache.service';
 import { emailService } from '../services/email.service';
 import { getAccountAppealCycleStats } from './report.controller';
 
@@ -14,9 +19,19 @@ function isProductionEnv(): boolean {
   return process.env.NODE_ENV === 'production' || config.env === 'production';
 }
 
-// In-memory store for OTP reference codes & active refresh tokens (cloud free-tier compatible)
-const otpRefCodeStore = new Map<string, { refCode: string; expiresAt: number }>();
-const refreshTokenStore = new Map<string, { userId: number; expiresAt: number }>();
+function hashSecretToken(token: string): string {
+  return crypto.createHash('sha256').update(token).digest('hex');
+}
+
+function timingSafeEqualStr(a: string, b: string): boolean {
+  const bufA = Buffer.from(a, 'utf8');
+  const bufB = Buffer.from(b, 'utf8');
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+const MAX_OTP_FAIL_ATTEMPTS = 5;
+const OTP_FAIL_TTL_SECONDS = 15 * 60;
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE_REGEX = /^[0-9]{9,15}$/;
@@ -85,7 +100,7 @@ function formatUserRoles(
   return roles;
 }
 
-function issueTokens(user: {
+async function issueTokens(user: {
   id: number;
   email: string;
   isBecomeToHost: boolean;
@@ -106,10 +121,11 @@ function issueTokens(user: {
     type: 'access',
   };
 
+  const jti = crypto.randomUUID();
   const refreshPayload = {
     userId: user.id,
     email: user.email,
-    jti: crypto.randomUUID(),
+    jti,
     type: 'refresh',
   };
 
@@ -126,10 +142,7 @@ function issueTokens(user: {
   const expiresIn = parseDurationToSeconds(config.jwt.expiresIn);
   const refreshExpiresSeconds = parseDurationToSeconds(config.jwt.refreshExpiresIn);
 
-  refreshTokenStore.set(refreshToken, {
-    userId: user.id,
-    expiresAt: Date.now() + refreshExpiresSeconds * 1000,
-  });
+  await cacheService.set(`auth:rt:${jti}`, { userId: user.id }, refreshExpiresSeconds);
 
   return {
     accessToken,
@@ -309,11 +322,6 @@ export async function signUp(
       },
     });
 
-    otpRefCodeStore.set(normalizedEmail, {
-      refCode,
-      expiresAt: otpExpiredAt.getTime(),
-    });
-
     void emailService.sendOtpEmail(createdUser.email, otp, refCode).catch((err) => {
       console.error('[Auth] Failed to send sign-up OTP email:', err);
     });
@@ -399,12 +407,31 @@ export async function verifyOtp(
       throw new AppError('This email is not registered.', 404, 'DB-1002');
     }
 
-    if (
-      !user.otp ||
-      user.otp !== normalizedOtp ||
-      (user.otpExpiredAt && user.otpExpiredAt < new Date())
-    ) {
+    const otpFailKey = `auth:otp_fail:${normalizedEmail}`;
+    const isExpired = Boolean(user.otpExpiredAt && user.otpExpiredAt < new Date());
+    const isOtpValid =
+      Boolean(user.otp) && !isExpired && timingSafeEqualStr(user.otp!, normalizedOtp);
+
+    if (!isOtpValid) {
+      const fails = ((await cacheService.get<number>(otpFailKey)) || 0) + 1;
+      if (fails >= MAX_OTP_FAIL_ATTEMPTS) {
+        await prisma.user.update({
+          where: { id: user.id },
+          data: { otp: null, otpExpiredAt: null },
+        });
+        await cacheService.del(otpFailKey);
+        throw new AppError(
+          'Too many invalid OTP attempts. Please request a new OTP.',
+          429,
+          'A-3006'
+        );
+      }
+      await cacheService.set(otpFailKey, fails, OTP_FAIL_TTL_SECONDS);
       throw new AppError('Invalid or expired OTP.', 400, 'A-3006');
+    }
+
+    if (user.bannedAt !== null) {
+      throw new AppError('User account has been banned.', 403, 'A-3002');
     }
 
     const updatedUser = await prisma.user.update({
@@ -423,10 +450,10 @@ export async function verifyOtp(
       },
     });
 
-    otpRefCodeStore.delete(normalizedEmail);
+    await cacheService.del(otpFailKey);
 
     const { accessToken, refreshToken, expiresIn, tokenType, roles } =
-      issueTokens(updatedUser);
+      await issueTokens(updatedUser);
 
     const userPayload = {
       id: updatedUser.id,
@@ -509,10 +536,7 @@ export async function resendOtp(
       },
     });
 
-    otpRefCodeStore.set(normalizedEmail, {
-      refCode,
-      expiresAt: otpExpiredAt.getTime(),
-    });
+    await cacheService.del(`auth:otp_fail:${normalizedEmail}`);
 
     void emailService.sendOtpEmail(user.email, otp, refCode).catch((err) => {
       console.error('[Auth] Failed to send resend OTP email:', err);
@@ -623,7 +647,7 @@ export async function signIn(
     );
 
     const { accessToken, refreshToken, expiresIn, tokenType, roles } =
-      issueTokens(user);
+      await issueTokens(user);
 
     const userPayload = {
       id: user.id,
@@ -667,19 +691,35 @@ export async function refreshToken(
       throw new AppError('Refresh token is required.', 401, 'A-3005');
     }
 
-    let decoded: { userId?: number; email?: string; type?: string };
+    let decoded: { userId?: number; email?: string; type?: string; jti?: string; iat?: number };
     try {
       decoded = jwt.verify(token, config.jwt.refreshSecret) as {
         userId?: number;
         email?: string;
         type?: string;
+        jti?: string;
+        iat?: number;
       };
     } catch (_err) {
       throw new AppError('Invalid or expired refresh token.', 401, 'A-3005');
     }
 
-    if (!decoded || typeof decoded.userId !== 'number') {
+    if (!decoded || typeof decoded.userId !== 'number' || decoded.type !== 'refresh') {
       throw new AppError('Invalid refresh token payload.', 401, 'A-3005');
+    }
+
+    if (decoded.jti) {
+      const stored = await cacheService.get<{ userId: number }>(`auth:rt:${decoded.jti}`);
+      if (!stored || stored.userId !== decoded.userId) {
+        throw new AppError('Refresh token has been revoked or already used.', 401, 'A-3005');
+      }
+    }
+
+    const revokedBefore = await cacheService.get<number>(
+      `auth:rt_revoked_before:${decoded.userId}`
+    );
+    if (revokedBefore && decoded.iat && decoded.iat * 1000 < revokedBefore) {
+      throw new AppError('Refresh token has been revoked.', 401, 'A-3005');
     }
 
     const user = await prisma.user.findUnique({
@@ -701,7 +741,11 @@ export async function refreshToken(
       throw new AppError('User account has been banned.', 403, 'A-3002');
     }
 
-    const issued = issueTokens(user);
+    if (decoded.jti) {
+      await cacheService.del(`auth:rt:${decoded.jti}`);
+    }
+
+    const issued = await issueTokens(user);
 
     res.status(200).json({
       code: 'S-0000',
@@ -753,12 +797,13 @@ export async function forgotPassword(
     }
 
     const resetToken = crypto.randomBytes(32).toString('hex');
+    const hashedResetToken = hashSecretToken(resetToken);
     const resetPasswordExpiredAt = new Date(Date.now() + 60 * 60 * 1000); // 1 hour
 
     await prisma.user.update({
       where: { id: user.id },
       data: {
-        resetPasswordToken: resetToken,
+        resetPasswordToken: hashedResetToken,
         resetPasswordExpiredAt,
       },
     });
@@ -862,10 +907,11 @@ export async function resetPassword(
       },
     });
 
+    const incomingHash = hashSecretToken(resetPasswordToken);
     if (
       !user ||
       !user.resetPasswordToken ||
-      user.resetPasswordToken !== resetPasswordToken ||
+      !timingSafeEqualStr(user.resetPasswordToken, incomingHash) ||
       (user.resetPasswordExpiredAt && user.resetPasswordExpiredAt < new Date())
     ) {
       throw new AppError(
@@ -894,6 +940,12 @@ export async function resetPassword(
         resetPasswordExpiredAt: null,
       },
     });
+
+    await cacheService.set(
+      `auth:rt_revoked_before:${user.id}`,
+      Date.now(),
+      parseDurationToSeconds(config.jwt.refreshExpiresIn)
+    );
 
     res.status(200).json({
       code: 'S-0000',
@@ -1080,11 +1132,11 @@ export async function changePassword(
     });
 
     // Invalidate all active refresh tokens for this user
-    for (const [t, entry] of refreshTokenStore.entries()) {
-      if (entry.userId === user.id) {
-        refreshTokenStore.delete(t);
-      }
-    }
+    await cacheService.set(
+      `auth:rt_revoked_before:${user.id}`,
+      Date.now(),
+      parseDurationToSeconds(config.jwt.refreshExpiresIn)
+    );
 
     res.status(200).json({
       code: 'S-0000',
@@ -1280,41 +1332,54 @@ export async function updateUserProfile(
 
     // Handle optional avatar image upload via Sharp WebP + S3/MinIO adapter
     let updatedAvatar = existingUser.avatar;
+    const oldAvatarToDelete = existingUser.avatar;
+    let newlyUploadedAvatarUrl: string | null = null;
     const uploadedFile = extractUploadedAvatarFile(req);
     if (uploadedFile && uploadedFile.buffer) {
-      if (existingUser.avatar) {
-        await deleteObjectFromS3(existingUser.avatar);
-      }
-      updatedAvatar = await uploadImageAsWebp(
+      newlyUploadedAvatarUrl = await uploadImageAsWebp(
         uploadedFile.buffer,
         'avatars',
         uploadedFile.originalname
       );
-    } else if (
-      typeof body.avatar === 'string' &&
-      body.avatar.trim().length > 0
-    ) {
-      updatedAvatar = body.avatar.trim();
+      updatedAvatar = newlyUploadedAvatarUrl;
+    } else if (typeof body.avatar === 'string' && body.avatar.trim().length > 0) {
+      const candidate = body.avatar.trim();
+      if (!isAllowedClientImageUrl(candidate)) {
+        throw new AppError('Invalid avatar URL.', 400, 'T-2007');
+      }
+      updatedAvatar = candidate;
     }
 
-    const updatedUser = await prisma.user.update({
-      where: { id: targetUserId },
-      data: {
-        firstName: updatedFirstName,
-        lastName: updatedLastName,
-        visibleName: updatedVisibleName,
-        phone: updatedPhone,
-        avatar: updatedAvatar,
-        updatedAt: new Date(),
-      },
-      include: {
-        userRoles: {
-          include: {
-            role: true,
+    let updatedUser;
+    try {
+      updatedUser = await prisma.user.update({
+        where: { id: targetUserId },
+        data: {
+          firstName: updatedFirstName,
+          lastName: updatedLastName,
+          visibleName: updatedVisibleName,
+          phone: updatedPhone,
+          avatar: updatedAvatar,
+          updatedAt: new Date(),
+        },
+        include: {
+          userRoles: {
+            include: {
+              role: true,
+            },
           },
         },
-      },
-    });
+      });
+    } catch (dbErr) {
+      if (newlyUploadedAvatarUrl) {
+        await deleteObjectFromS3(newlyUploadedAvatarUrl, 'avatars');
+      }
+      throw dbErr;
+    }
+
+    if (newlyUploadedAvatarUrl && oldAvatarToDelete && oldAvatarToDelete !== newlyUploadedAvatarUrl) {
+      await deleteObjectFromS3(oldAvatarToDelete, 'avatars');
+    }
 
     // Cycle-aware unban quota, suspension reason, and last appeal note
     const appealStats = await getAccountAppealCycleStats(updatedUser.id);
@@ -1369,15 +1434,25 @@ export async function signOut(
 
     const { refreshToken: token } = req.body || {};
     if (token && typeof token === 'string') {
-      refreshTokenStore.delete(token);
-    }
-
-    // Invalidate all active tokens for current user
-    for (const [t, entry] of refreshTokenStore.entries()) {
-      if (entry.userId === req.user.id) {
-        refreshTokenStore.delete(t);
+      try {
+        const decoded = jwt.verify(token, config.jwt.refreshSecret) as {
+          jti?: string;
+          userId?: number;
+        };
+        if (decoded?.jti && decoded.userId === req.user.id) {
+          await cacheService.del(`auth:rt:${decoded.jti}`);
+        }
+      } catch {
+        // Ignore invalid/expired token on sign-out
       }
     }
+
+    // Invalidate all active refresh tokens for current user
+    await cacheService.set(
+      `auth:rt_revoked_before:${req.user.id}`,
+      Date.now(),
+      parseDurationToSeconds(config.jwt.refreshExpiresIn)
+    );
 
     res.status(200).json({
       code: 'S-0000',

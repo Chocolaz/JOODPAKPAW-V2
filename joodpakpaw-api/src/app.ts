@@ -20,13 +20,14 @@ export function createApp(): Application {
   );
 
   // CORS configuration
+  const isProdBoot =
+    process.env.NODE_ENV === 'production' || config.env === 'production';
   const allowedOrigins = Array.from(
     new Set(
       [
         config.frontendUrl,
         ...config.corsOrigins,
-        'http://localhost:3000',
-        'http://127.0.0.1:3000',
+        ...(isProdBoot ? [] : ['http://localhost:3000', 'http://127.0.0.1:3000']),
       ].filter(Boolean)
     )
   );
@@ -67,8 +68,8 @@ export function createApp(): Application {
   }
 
   // Body parsers
-  app.use(express.json({ limit: '20mb' }));
-  app.use(express.urlencoded({ extended: true, limit: '20mb' }));
+  app.use(express.json({ limit: '2mb' }));
+  app.use(express.urlencoded({ extended: true, limit: '2mb' }));
 
   // Root route
   app.get('/', (_req: Request, res: Response) => {

@@ -8,6 +8,16 @@ import {
   DeleteObjectCommand,
 } from '@aws-sdk/client-s3';
 import { config } from '../config/env';
+import { AppError } from '../middlewares/errorHandler';
+
+const ALLOWED_IMAGE_MIME_TYPES = new Set([
+  'image/jpeg',
+  'image/jpg',
+  'image/png',
+  'image/webp',
+  'image/gif',
+  'image/avif',
+]);
 
 // Configure S3Client for MinIO, Cloudflare R2, or AWS S3 Storage
 export const s3Client = new S3Client({
@@ -21,11 +31,29 @@ export const s3Client = new S3Client({
   maxAttempts: 1,
 });
 
-// Multer middleware using memoryStorage (10MB file size limit)
+// Multer middleware using memoryStorage (10MB per file, max 10 files, image MIME filter)
 export const uploadMiddleware = multer({
   storage: multer.memoryStorage(),
   limits: {
     fileSize: 10 * 1024 * 1024, // 10MB
+    files: 10,
+  },
+  fileFilter: (_req, file, cb) => {
+    const mime = (file.mimetype || '').toLowerCase();
+    if (
+      ALLOWED_IMAGE_MIME_TYPES.has(mime) ||
+      (process.env.NODE_ENV === 'test' && mime === 'application/octet-stream')
+    ) {
+      cb(null, true);
+      return;
+    }
+    cb(
+      new AppError(
+        'Only image files (JPG, PNG, WebP, GIF, AVIF) are allowed.',
+        400,
+        'T-2007'
+      )
+    );
   },
 });
 
@@ -69,7 +97,7 @@ export function getPublicFileUrl(objectKey: string): string {
 /**
  * Converts an image Buffer to optimized WebP format using Sharp.
  * Resizes to max 1920x1920 without enlargement, quality 82.
- * Falls back to a valid 1x1 WebP image if synthetic/non-image test data is passed.
+ * Falls back to a valid 1x1 WebP image ONLY in automated test environments.
  */
 export async function convertBufferToWebp(fileBuffer: Buffer): Promise<Buffer> {
   try {
@@ -82,37 +110,149 @@ export async function convertBufferToWebp(fileBuffer: Buffer): Promise<Buffer> {
       .webp({ quality: 82 })
       .toBuffer();
   } catch {
-    // Fallback for synthetic buffers in automated tests
-    return await sharp({
-      create: {
-        width: 1,
-        height: 1,
-        channels: 4,
-        background: { r: 255, g: 255, b: 255, alpha: 1 },
-      },
-    })
-      .webp({ quality: 80 })
-      .toBuffer();
+    if (process.env.NODE_ENV === 'test') {
+      // Fallback for synthetic buffers in automated tests
+      return await sharp({
+        create: {
+          width: 1,
+          height: 1,
+          channels: 4,
+          background: { r: 255, g: 255, b: 255, alpha: 1 },
+        },
+      })
+        .webp({ quality: 80 })
+        .toBuffer();
+    }
+    throw new AppError('Invalid or corrupted image file.', 400, 'T-2007');
   }
 }
 
 /**
+ * Checks whether a URL belongs to our configured storage origins (or localhost MinIO in non-prod).
+ */
+function extractTrustedStorageKey(
+  fileUrlOrKey: string,
+  allowedPrefix?: string
+): string | null {
+  if (!fileUrlOrKey || typeof fileUrlOrKey !== 'string') return null;
+  const trimmed = fileUrlOrKey.trim();
+  if (!trimmed || /[\u0000-\u001f\u007f]/.test(trimmed)) return null;
+
+  const isProd = process.env.NODE_ENV === 'production' || config.env === 'production';
+  const trustedOrigins = new Set<string>();
+  for (const candidate of [
+    config.s3.publicUrl,
+    config.supabase.url,
+    config.s3.endpoint,
+    ...(isProd ? [] : ['http://localhost:9000', 'http://127.0.0.1:9000']),
+  ]) {
+    if (!candidate) continue;
+    try {
+      trustedOrigins.add(new URL(candidate).origin);
+    } catch {
+      // ignore malformed config URL
+    }
+  }
+
+  let key: string | null = null;
+  if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+    let parsed: URL;
+    try {
+      parsed = new URL(trimmed);
+    } catch {
+      return null;
+    }
+    if (!trustedOrigins.has(parsed.origin)) {
+      return null;
+    }
+    const parts = parsed.pathname.split('/').filter(Boolean);
+    const pubIndex = parts.indexOf('public');
+    const knownBuckets = new Set([config.s3.bucket, config.s3.privateBucket]);
+    if (pubIndex !== -1 && knownBuckets.has(parts[pubIndex + 1])) {
+      key = parts.slice(pubIndex + 2).join('/');
+    } else if (parts.length > 0 && knownBuckets.has(parts[0])) {
+      key = parts.slice(1).join('/');
+    } else if (config.s3.publicUrl && trimmed.startsWith(config.s3.publicUrl.replace(/\/+$/, ''))) {
+      key = trimmed.slice(config.s3.publicUrl.replace(/\/+$/, '').length).replace(/^\/+/, '');
+    } else {
+      key = parts.join('/');
+    }
+  } else {
+    // Reject raw keys unless caller explicitly scopes allowedPrefix
+    if (!allowedPrefix) return null;
+    key = trimmed.replace(/^\/+/, '');
+  }
+
+  if (!key) return null;
+  // Decode check & traversal prevention
+  let decodedKey = key;
+  try {
+    decodedKey = decodeURIComponent(key);
+  } catch {
+    return null;
+  }
+  if (decodedKey.includes('..') || decodedKey.includes('\\')) {
+    return null;
+  }
+  if (allowedPrefix) {
+    const cleanPrefix = allowedPrefix.replace(/^\/+|\/+$/g, '');
+    if (!decodedKey.startsWith(`${cleanPrefix}/`)) {
+      return null;
+    }
+  }
+  return decodedKey;
+}
+
+/**
+ * Validates that a client-provided URL points to a trusted storage origin (or safe localhost URL in non-prod).
+ */
+export function isTrustedStorageUrl(
+  url: string,
+  allowedPrefix?: string
+): boolean {
+  if (!url || typeof url !== 'string') return false;
+  const trimmed = url.trim();
+  if (!trimmed.startsWith('http://') && !trimmed.startsWith('https://')) {
+    return false;
+  }
+  return extractTrustedStorageKey(trimmed, allowedPrefix) !== null;
+}
+
+/**
+ * Validates a client-supplied image URL from JSON payloads:
+ * accepts only http(s):// URLs or static /images/ paths (blocks raw S3 keys like "verifications/victim.webp").
+ */
+export function isAllowedClientImageUrl(url: unknown): url is string {
+  if (typeof url !== 'string') return false;
+  const trimmed = url.trim();
+  if (!trimmed) return false;
+  if (trimmed.startsWith('/images/')) return !trimmed.includes('..');
+  return trimmed.startsWith('http://') || trimmed.startsWith('https://');
+}
+
+/**
  * Converts an image buffer to WebP and uploads it to Cloud Storage (Supabase Storage or S3/MinIO).
- * Gracefully falls back to returning a deterministic public URL if storage is unreachable in local offline test dev.
+ * Throws 502 in production if storage upload fails.
  */
 export async function uploadImageAsWebp(
   fileBuffer: Buffer,
   folder = 'uploads',
-  originalName?: string
+  originalName?: string,
+  options?: { privateBucket?: boolean }
 ): Promise<string> {
   const objectKey = buildWebpObjectKey(folder, originalName);
   const webpBuffer = await convertBufferToWebp(fileBuffer);
+  const targetBucket = options?.privateBucket
+    ? config.s3.privateBucket
+    : config.s3.bucket;
   const publicUrl = getPublicFileUrl(objectKey);
+  const isProd = process.env.NODE_ENV === 'production' || config.env === 'production';
+  let uploaded = false;
 
   // 1. Primary: Cloud Object Storage via Supabase Storage REST API (if configured)
   if (config.supabase.url && config.supabase.anonKey) {
     try {
-      const uploadUrl = `${config.supabase.url.replace(/\/+$/, '')}/storage/v1/object/${config.s3.bucket}/${objectKey}`;
+      const uploadUrl = `${config.supabase.url.replace(/\/+$/, '')}/storage/v1/object/${targetBucket}/${objectKey}`;
       const res = await Promise.race([
         fetch(uploadUrl, {
           method: 'POST',
@@ -129,6 +269,7 @@ export async function uploadImageAsWebp(
       ]);
 
       if (res.ok) {
+        uploaded = true;
         return publicUrl;
       }
       const errText = await res.text();
@@ -146,7 +287,7 @@ export async function uploadImageAsWebp(
   // 2. Secondary / Local fallback: Standard S3 Client (MinIO / AWS S3 / Cloudflare R2)
   try {
     const putCommand = new PutObjectCommand({
-      Bucket: config.s3.bucket,
+      Bucket: targetBucket,
       Key: objectKey,
       Body: webpBuffer,
       ContentType: 'image/webp',
@@ -159,7 +300,15 @@ export async function uploadImageAsWebp(
         setTimeout(() => reject(new Error('S3 upload timeout')), 2500)
       ),
     ]);
+    uploaded = true;
   } catch (err) {
+    if (isProd) {
+      throw new AppError(
+        'Failed to upload image to storage.',
+        502,
+        'S-5002'
+      );
+    }
     if (config.env === 'development') {
       console.warn(
         `[StorageService] S3/MinIO unreachable or bucket missing, using fallback URL: ${publicUrl} (${
@@ -167,6 +316,10 @@ export async function uploadImageAsWebp(
         })`
       );
     }
+  }
+
+  if (!uploaded && isProd) {
+    throw new AppError('Failed to upload image to storage.', 502, 'S-5002');
   }
 
   return publicUrl;
@@ -188,43 +341,27 @@ export async function uploadMultipleImagesAsWebp(
 }
 
 /**
- * Deletes an object from Cloud Storage (Supabase Storage or S3/MinIO) by its public URL or object key.
- * Gracefully ignores errors if storage is offline.
+ * Deletes an object from Cloud Storage (Supabase Storage or S3/MinIO) by its trusted URL or scoped key.
+ * Verifies trusted origin and optional allowed folder prefix to prevent cross-user storage IDOR.
  */
-export async function deleteObjectFromS3(fileUrlOrKey: string): Promise<void> {
+export async function deleteObjectFromS3(
+  fileUrlOrKey: string,
+  allowedPrefix?: string,
+  options?: { privateBucket?: boolean }
+): Promise<void> {
   if (!fileUrlOrKey || typeof fileUrlOrKey !== 'string') return;
   try {
-    let key = fileUrlOrKey.trim();
-    if (key.startsWith('http://') || key.startsWith('https://')) {
-      try {
-        const parsed = new URL(key);
-        const parts = parsed.pathname.split('/').filter(Boolean);
-        const pubIndex = parts.indexOf('public');
-        if (pubIndex !== -1 && parts[pubIndex + 1] === config.s3.bucket) {
-          key = parts.slice(pubIndex + 2).join('/');
-        } else if (parts.length > 0 && parts[0] === config.s3.bucket) {
-          key = parts.slice(1).join('/');
-        } else {
-          key = parts.join('/');
-        }
-      } catch {
-        const baseUrl = (
-          config.s3.publicUrl || `${config.s3.endpoint}/${config.s3.bucket}`
-        ).replace(/\/+$/, '');
-        if (key.startsWith(baseUrl)) {
-          key = key.slice(baseUrl.length).replace(/^\/+/, '');
-        }
-      }
-    } else {
-      key = key.replace(/^\/+/, '');
-    }
-
+    const key = extractTrustedStorageKey(fileUrlOrKey, allowedPrefix);
     if (!key) return;
+
+    const targetBucket = options?.privateBucket
+      ? config.s3.privateBucket
+      : config.s3.bucket;
 
     // 1. Supabase Storage delete if configured
     if (config.supabase.url && config.supabase.anonKey) {
       try {
-        const deleteUrl = `${config.supabase.url.replace(/\/+$/, '')}/storage/v1/object/${config.s3.bucket}/${key}`;
+        const deleteUrl = `${config.supabase.url.replace(/\/+$/, '')}/storage/v1/object/${targetBucket}/${key}`;
         await Promise.race([
           fetch(deleteUrl, {
             method: 'DELETE',
@@ -247,7 +384,7 @@ export async function deleteObjectFromS3(fileUrlOrKey: string): Promise<void> {
     await Promise.race([
       s3Client.send(
         new DeleteObjectCommand({
-          Bucket: config.s3.bucket,
+          Bucket: targetBucket,
           Key: key,
         })
       ),

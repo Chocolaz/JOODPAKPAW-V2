@@ -838,7 +838,7 @@ export async function deleteChatRoom(
 
     if (Array.isArray(attachments) && attachments.length > 0) {
       await Promise.allSettled(
-        attachments.map((a) => deleteObjectFromS3(a.filePath))
+        attachments.map((a) => deleteObjectFromS3(a.filePath, 'chat'))
       );
     }
 
