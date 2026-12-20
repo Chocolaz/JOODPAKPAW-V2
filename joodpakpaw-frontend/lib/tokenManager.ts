@@ -28,7 +28,11 @@ export const clearTokens = () => {
 }
 
 export const saveUserRole = (role: string) => {
-  Cookies.set('userRole', role, { path: '/', sameSite: 'lax' })
+  Cookies.set('userRole', role, {
+    secure: process.env.NODE_ENV === 'production',
+    path: '/',
+    sameSite: 'lax',
+  })
 }
 
 export const getUserRole = (): string | null => {

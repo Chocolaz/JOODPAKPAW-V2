@@ -9,9 +9,16 @@ import {
   useCallback,
 } from 'react'
 import { User } from '@/types'
-import { getAccessToken, clearTokens, saveTokens, saveUserRole } from '@/lib/tokenManager'
+import {
+  getAccessToken,
+  getRefreshToken,
+  clearTokens,
+  saveTokens,
+  saveUserRole,
+} from '@/lib/tokenManager'
 import { refreshAccessToken } from '@/lib/authenUtils'
-import { getProfile } from '@/lib/api'
+import { getProfile, signOut } from '@/lib/api'
+import { disconnectSocket } from '@/lib/socket'
 import { AuthRequiredError, authErrorEmitter } from '@/lib/authErrors'
 
 interface AuthContextType {
@@ -53,6 +60,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   const logout = useCallback(() => {
+    const rt = getRefreshToken()
+    disconnectSocket()
+    if (rt) {
+      void signOut(rt).catch(() => {})
+    }
     clearTokens()
     setUser(null)
   }, [])

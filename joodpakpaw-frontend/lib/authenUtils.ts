@@ -19,35 +19,44 @@ export {
   isAuthenticated,
 }
 
+// --- Single-flight refresh lock to prevent concurrent 401 rotation races ---
+let inFlightRefresh: Promise<string | null> | null = null
+
 // --- Refresh access token function ---
 export const refreshAccessToken = async (): Promise<string | null> => {
   if (typeof window === 'undefined') return null
+  if (inFlightRefresh) return inFlightRefresh
 
-  const currentRefreshToken = getRefreshToken()
-  if (!currentRefreshToken) {
-    console.warn('No refresh token found in cookies.')
-    clearTokens()
-    return null
-  }
-
-  try {
-    const res = await callRefreshTokenApi(currentRefreshToken)
-    const newAccessToken = typeof res === 'string' ? res : res.accessToken
-    const newRefreshToken =
-      (typeof res === 'object' && res?.refreshToken) || currentRefreshToken
-
-    if (newAccessToken) {
-      saveTokens(newAccessToken, newRefreshToken)
-      return newAccessToken
+  inFlightRefresh = (async () => {
+    const currentRefreshToken = getRefreshToken()
+    if (!currentRefreshToken) {
+      clearTokens()
+      return null
     }
 
-    clearTokens()
-    return null
-  } catch (error) {
-    console.error('Failed to refresh access token:', error)
-    clearTokens()
-    return null
-  }
+    try {
+      const res = await callRefreshTokenApi(currentRefreshToken)
+      const newAccessToken = typeof res === 'string' ? res : res.accessToken
+      const newRefreshToken =
+        (typeof res === 'object' && res?.refreshToken) || currentRefreshToken
+
+      if (newAccessToken) {
+        saveTokens(newAccessToken, newRefreshToken)
+        return newAccessToken
+      }
+
+      clearTokens()
+      return null
+    } catch (error) {
+      console.error('Failed to refresh access token:', error)
+      clearTokens()
+      return null
+    } finally {
+      inFlightRefresh = null
+    }
+  })()
+
+  return inFlightRefresh
 }
 
 // --- Custom Hooks ---

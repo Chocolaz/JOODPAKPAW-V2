@@ -496,7 +496,11 @@ export function RoomCategoryCard({
           onClose={() => setIsModalOpen(false)}
           onConfirm={handleConfirmDelete}
           title="Delete Room Category"
-          message={`Are you sure you want to delete the <strong>${category.name}</strong> room category? This action cannot be undone.`}
+          message={
+            <>
+              Are you sure you want to delete the <strong>{category.name}</strong> room category? This action cannot be undone.
+            </>
+          }
           confirmButtonClassName="bg-accent-orange hover:bg-red-700"
           titleClassName="text-accent-orange"
         />

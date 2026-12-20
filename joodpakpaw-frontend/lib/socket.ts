@@ -38,7 +38,7 @@ export function connectSocket(): Socket | null {
   const token = getAccessToken()
   if (!token) return null
 
-  if (socket?.connected) return socket
+  if (socket?.active) return socket
 
   if (socket) {
     socket.disconnect()
@@ -49,8 +49,9 @@ export function connectSocket(): Socket | null {
 
   socket = io(socketUrl, {
     path: SOCKET_PATH,
-    query: { token },
-    auth: { token },
+    auth: (cb) => {
+      cb({ token: getAccessToken() })
+    },
     transports: ['polling', 'websocket'],
     upgrade: true,
     reconnection: true,

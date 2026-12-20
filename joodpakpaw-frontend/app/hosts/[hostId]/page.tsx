@@ -12,6 +12,7 @@ import {
   classifyNavigationError,
   parsePositiveIntParam,
 } from '@/lib/navigationGuard'
+import { sanitizeInternalPath } from '@/lib/navigation'
 import { HostProfileSkeleton } from './_components/HostProfileSkeleton'
 import { HostProfileHero } from './_components/HostProfileHero'
 import { HostPropertiesSection } from './_components/HostPropertiesSection'
@@ -122,8 +123,8 @@ export default function HostProfilePage() {
     <div className="max-w-5xl mx-auto pb-24 lg:pb-10 lg:-mt-20 xl:-mt-24 relative">
       {/* Back button */}
       <button
-        onClick={() => router.push(from ?? '/')}
-        className="fixed top-4 left-4 z-10 flex items-center gap-1.5 pl-2 pr-3 py-2 bg-white/90 backdrop-blur-sm rounded-full shadow-md hover:bg-white hover:shadow-lg transition-all text-sm font-medium text-gray-700"
+        onClick={() => router.push(sanitizeInternalPath(from, '/'))}
+        className="fixed top-4 left-4 z-10 flex items-center gap-1.5 pl-2 pr-3 py-2 bg-white border border-border rounded-full shadow-md hover:bg-off-white hover:shadow-lg transition-shadow text-sm font-medium text-gray-700"
       >
         <ChevronLeft className="w-4 h-4" />
         <span>Back</span>

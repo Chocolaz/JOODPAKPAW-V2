@@ -796,7 +796,11 @@ function ReportPanel({
           handleConfirmAction()
         }}
         title="Deactivate All Properties?"
-        message="This will <strong>ban every property</strong> this host owns and <strong>cancel all bookings</strong>. This cannot be undone automatically."
+        message={
+          <>
+            This will <strong>ban every property</strong> this host owns and <strong>cancel all bookings</strong>. This cannot be undone automatically.
+          </>
+        }
         titleClassName="text-red-600"
         confirmButtonClassName="bg-red-600 hover:bg-red-700 text-white"
       />

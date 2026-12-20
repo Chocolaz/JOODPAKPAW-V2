@@ -1,5 +1,6 @@
 'use client'
 
+import type { ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -15,7 +16,7 @@ interface ConfirmationModalProps {
   onClose: () => void
   onConfirm: () => void
   title: string
-  message: string
+  message: ReactNode
   titleClassName?: string
   confirmButtonClassName?: string
 }
@@ -34,7 +35,7 @@ export function ConfirmationModal({
       <DialogContent>
         <DialogHeader>
           <DialogTitle className={titleClassName}>{title}</DialogTitle>
-          <DialogDescription dangerouslySetInnerHTML={{ __html: message }} />
+          <DialogDescription>{message}</DialogDescription>
         </DialogHeader>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>

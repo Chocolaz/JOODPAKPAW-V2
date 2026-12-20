@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input'
 import { verifyOtp, resendOtp } from '@/lib/api'
 import { useCooldown, useEmailFromQuery } from '@/lib/authenUtils'
 import { useAuth } from '@/app/_components/AuthContext'
+import { sanitizeInternalPath } from '@/lib/navigation'
 
 export default function VerifyOtpForm() {
   // Hooks
@@ -19,7 +20,7 @@ export default function VerifyOtpForm() {
   const { login } = useAuth()
 
   const returnUrl = searchParams.get('returnUrl')
-  const safeReturnUrl = returnUrl?.startsWith('/') ? returnUrl : '/'
+  const safeReturnUrl = sanitizeInternalPath(returnUrl, '/')
 
   // State
   const [otp, setOtp] = useState('')
@@ -39,7 +40,7 @@ export default function VerifyOtpForm() {
     try {
       const data = await verifyOtp({ email, otp })
       if (data.accessToken && data.refreshToken) {
-        login(data.accessToken, data.refreshToken)
+        await login(data.accessToken, data.refreshToken)
         router.push(safeReturnUrl)
       } else {
         console.error('OTP verification successful, but no tokens received.')

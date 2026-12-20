@@ -9,6 +9,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { getApiErrorMessages, ApiError } from '@/lib/errorHandling'
 import clsx from 'clsx'
 import { useAuth } from '@/app/_components/AuthContext'
+import { sanitizeInternalPath } from '@/lib/navigation'
 
 export default function LoginForm() {
   // Hooks
@@ -17,7 +18,7 @@ export default function LoginForm() {
   const { login } = useAuth()
 
   const returnUrl = searchParams.get('returnUrl')
-  const safeReturnUrl = returnUrl?.startsWith('/') ? returnUrl : '/'
+  const safeReturnUrl = sanitizeInternalPath(returnUrl, '/')
 
   // State
   const [email, setEmail] = useState('')

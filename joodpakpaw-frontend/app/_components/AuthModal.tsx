@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { signIn, signUp, verifyOtp, resendOtp, forgotPassword } from '@/lib/api'
 import { useAuth } from '@/app/_components/AuthContext'
+import { sanitizeInternalPath } from '@/lib/navigation'
 import { getApiErrorMessages, ApiError } from '@/lib/errorHandling'
 import { isPasswordValid } from '@/lib/utils'
 import { useCooldown } from '@/lib/authenUtils'
@@ -57,7 +58,7 @@ function LoginStep({
         const user = await login(data.accessToken, data.refreshToken)
         const isAdmin = user?.role.some((r) => r.name === 'admin')
         onClose()
-        router.push(isAdmin ? '/admin/dashboard' : (options.returnUrl || '/'))
+        router.push(isAdmin ? '/admin/dashboard' : sanitizeInternalPath(options.returnUrl, '/'))
       }
     } catch (err) {
       const messages = getApiErrorMessages(err)
@@ -342,7 +343,7 @@ function VerifyOtpStep({
       if (data.accessToken && data.refreshToken) {
         await login(data.accessToken, data.refreshToken)
         onClose()
-        router.push(options.returnUrl || '/')
+        router.push(sanitizeInternalPath(options.returnUrl, '/'))
       }
     } catch {
       toast.error('Invalid or expired OTP. Please try again.')
