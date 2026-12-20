@@ -130,7 +130,13 @@ export async function getFavoriteFolderById(
     }
 
     const properties = folder.favoriteProperties
-      .filter((fp) => fp.property && !fp.property.deletedAt)
+      .filter(
+        (fp) =>
+          fp.property &&
+          !fp.property.deletedAt &&
+          fp.property.isActive &&
+          !fp.property.isBannedByAdmin
+      )
       .map((fp) => {
         const p = fp.property;
         const firstImage = p.images?.[0]?.filePath || '';
@@ -242,9 +248,22 @@ export async function createOrAddFavorite(
 
     const property = await prisma.property.findUnique({
       where: { id: propId },
+      include: {
+        host: {
+          select: { deletedAt: true, bannedAt: true, isBannedAllProperties: true },
+        },
+      },
     });
 
-    if (!property || property.deletedAt) {
+    if (
+      !property ||
+      property.deletedAt ||
+      !property.isActive ||
+      property.isBannedByAdmin ||
+      property.host?.deletedAt !== null ||
+      property.host?.bannedAt !== null ||
+      property.host?.isBannedAllProperties
+    ) {
       throw new AppError('Property not found', 404, 'DB-1002');
     }
 

@@ -138,21 +138,11 @@ export async function submitVerification(
       orderBy: { id: 'desc' },
     });
 
-    // Convert both images to .webp and upload to S3/MinIO
+    // Convert both images to .webp and upload to S3/MinIO (supports private bucket when S3_PRIVATE_BUCKET is set)
     const [idPhotoUrl, selfieUrl] = await Promise.all([
-      uploadImageAsWebp(idPhotoFile!.buffer, 'verifications', idPhotoFile!.originalname),
-      uploadImageAsWebp(selfieFile!.buffer, 'verifications', selfieFile!.originalname),
+      uploadImageAsWebp(idPhotoFile!.buffer, 'verifications', idPhotoFile!.originalname, { privateBucket: true }),
+      uploadImageAsWebp(selfieFile!.buffer, 'verifications', selfieFile!.originalname, { privateBucket: true }),
     ]);
-
-    // Resubmission S3 GC: Purge old rejected photos from S3
-    if (prevRejected) {
-      if (prevRejected.idPhoto) {
-        void deleteObjectFromS3(prevRejected.idPhoto, 'verifications', { privateBucket: true });
-      }
-      if (prevRejected.selfieWithId) {
-        void deleteObjectFromS3(prevRejected.selfieWithId, 'verifications', { privateBucket: true });
-      }
-    }
 
     // Run risk-based automated KYC pre-screening (safe fallback to 'pending' when unconfigured/ambiguous)
     const [hasBannedProperty, userProfile] = await Promise.all([
@@ -178,8 +168,29 @@ export async function submitVerification(
     });
     console.log('[KYC PreScreen]', { userId: req.user.id, ...preScreen });
 
-    const verification = await prisma.$transaction(async (tx) => {
-      const created = await tx.userVerification.create({
+    let verification;
+    try {
+      verification = await prisma.$transaction(async (tx) => {
+        try {
+          await tx.$queryRawUnsafe(`SELECT id FROM users WHERE id = $1 FOR UPDATE`, req.user!.id);
+        } catch {
+          // Mock / fallback
+        }
+        const existingActive = await tx.userVerification.findFirst({
+          where: {
+            userId: req.user!.id,
+            status: { in: ['pending', 'approved'] },
+          },
+        });
+        if (existingActive) {
+          throw new AppError(
+            'Verification request is already pending or approved.',
+            409,
+            'B-4001'
+          );
+        }
+
+        const created = await tx.userVerification.create({
         data: {
           userId: req.user!.id,
           status: preScreen.autoApproved ? 'approved' : 'pending',
@@ -240,8 +251,23 @@ export async function submitVerification(
         });
       }
 
-      return created;
-    });
+        return created;
+      });
+    } catch (txErr) {
+      void deleteObjectFromS3(idPhotoUrl, 'verifications', { privateBucket: true });
+      void deleteObjectFromS3(selfieUrl, 'verifications', { privateBucket: true });
+      throw txErr;
+    }
+
+    // Resubmission S3 GC: Purge old rejected photos ONLY after DB commit succeeds
+    if (prevRejected) {
+      if (prevRejected.idPhoto) {
+        void deleteObjectFromS3(prevRejected.idPhoto, 'verifications', { privateBucket: true });
+      }
+      if (prevRejected.selfieWithId) {
+        void deleteObjectFromS3(prevRejected.selfieWithId, 'verifications', { privateBucket: true });
+      }
+    }
 
     if (preScreen.autoApproved) {
       await createNotificationSafe({

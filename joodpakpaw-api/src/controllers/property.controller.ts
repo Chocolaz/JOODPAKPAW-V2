@@ -1845,7 +1845,12 @@ export async function getHostProfile(
       where: { id: hostId },
     });
 
-    if (!hostUser || hostUser.deletedAt !== null) {
+    if (
+      !hostUser ||
+      hostUser.deletedAt !== null ||
+      hostUser.bannedAt !== null ||
+      hostUser.isBannedAllProperties
+    ) {
       throw new AppError('Host not found.', 404, 'DB-1002');
     }
 
@@ -1997,10 +2002,15 @@ export async function getHostReviews(
 
     const hostUser = await prisma.user.findUnique({
       where: { id: hostId },
-      select: { id: true, deletedAt: true },
+      select: { id: true, deletedAt: true, bannedAt: true, isBannedAllProperties: true },
     });
 
-    if (!hostUser || hostUser.deletedAt !== null) {
+    if (
+      !hostUser ||
+      hostUser.deletedAt !== null ||
+      hostUser.bannedAt !== null ||
+      hostUser.isBannedAllProperties
+    ) {
       throw new AppError('Host not found.', 404, 'DB-1002');
     }
 
@@ -2130,10 +2140,28 @@ export async function searchPropertyRoomCategories(
 
     const property = await prisma.property.findUnique({
       where: { id: propertyId },
-      select: { id: true, title: true, address: true, deletedAt: true },
+      select: {
+        id: true,
+        title: true,
+        address: true,
+        deletedAt: true,
+        isActive: true,
+        isBannedByAdmin: true,
+        host: {
+          select: { bannedAt: true, isBannedAllProperties: true, deletedAt: true },
+        },
+      },
     });
 
-    if (!property || property.deletedAt !== null) {
+    if (
+      !property ||
+      property.deletedAt !== null ||
+      !property.isActive ||
+      property.isBannedByAdmin ||
+      property.host?.deletedAt !== null ||
+      property.host?.bannedAt !== null ||
+      property.host?.isBannedAllProperties
+    ) {
       throw new AppError('Property not found.', 404, 'DB-1002');
     }
 

@@ -7,6 +7,8 @@ import { createNotificationSafe } from '../services/notification.service';
 import {
   restoreCalendarQuotaInTx,
   syncPropertyBookingCount,
+  getTodayThaiStr,
+  toBangkokTimestamp,
 } from '../services/bookingLifecycle.service';
 import {
   getPropertyAppealCycleStats,
@@ -44,8 +46,21 @@ export async function cancelPropertyActiveBookingsInTx(
       // Mock / fallback
     }
 
-    if (b.bookingOrders && b.bookingOrders.length > 0) {
-      await restoreCalendarQuotaInTx(tx, b.bookingOrders);
+    const freshBooking = await tx.booking.findUnique({
+      where: { id: b.id },
+      include: { bookingOrders: true },
+    });
+    const curStatus = freshBooking ? freshBooking.bookingStatus : b.bookingStatus;
+    if (
+      (freshBooking && freshBooking.deletedAt !== null) ||
+      (curStatus !== 'pending' && curStatus !== 'confirmed')
+    ) {
+      continue;
+    }
+
+    const ordersToRestore = freshBooking?.bookingOrders ?? b.bookingOrders;
+    if (ordersToRestore && ordersToRestore.length > 0) {
+      await restoreCalendarQuotaInTx(tx, ordersToRestore);
     }
 
     await tx.booking.update({
@@ -82,11 +97,9 @@ export async function getAdminDashboard(
   next: NextFunction
 ): Promise<void> {
   try {
-    const now = new Date();
     // 1st day of current month in UTC+7 (ICT)
-    const year = now.getFullYear();
-    const month = now.getMonth();
-    const startOfMonth = new Date(year, month, 1, 0, 0, 0, 0);
+    const todayThai = getTodayThaiStr();
+    const startOfMonth = toBangkokTimestamp(`${todayThai.slice(0, 7)}-01`, 0);
 
     const [
       pendingReportsTotal,
@@ -671,6 +684,17 @@ export async function handleReportAction(
         const hostId = report.property ? report.property.hostId : report.reporterId;
         targetUserId = hostId;
 
+        try {
+          await tx.$queryRawUnsafe(`SELECT id FROM users WHERE id = $1 FOR UPDATE`, hostId);
+        } catch {
+          // Mock / fallback
+        }
+        const hostRecord = await tx.user.findUnique({
+          where: { id: hostId },
+          select: { isBannedAllProperties: true },
+        });
+        const alreadyAccountBanned = Boolean(hostRecord?.isBannedAllProperties);
+
         // Fetch all properties of the host
         const hostProperties = await tx.property.findMany({
           where: { hostId, deletedAt: null },
@@ -678,12 +702,14 @@ export async function handleReportAction(
 
         affectedPropertyIds = hostProperties.map((p) => p.id);
 
-        // TC-152: Snapshot isBannedBeforeAccountBan = prop.isBannedByAdmin
+        // TC-152: Snapshot isBannedBeforeAccountBan = prop.isBannedByAdmin ONLY on first account ban
         for (const prop of hostProperties) {
           await tx.property.update({
             where: { id: prop.id },
             data: {
-              isBannedBeforeAccountBan: prop.isBannedByAdmin,
+              ...(alreadyAccountBanned
+                ? {}
+                : { isBannedBeforeAccountBan: prop.isBannedByAdmin }),
               isBannedByAdmin: true,
               isActive: false,
               updatedAt: new Date(),

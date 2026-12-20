@@ -6,7 +6,10 @@ import {
   deleteObjectFromS3,
   isAllowedClientImageUrl,
 } from '../services/storage.service';
-import { reconcileLifecycleBookings } from '../services/bookingLifecycle.service';
+import {
+  reconcileLifecycleBookings,
+  getTodayThaiStr,
+} from '../services/bookingLifecycle.service';
 import { invalidateUserRecommendationCache } from '../services/recommendation.service';
 
 /**
@@ -601,14 +604,14 @@ export async function deletePetProfile(
 
     // Active Booking Guard (B-4001):
     await reconcileLifecycleBookings({ guestId: userId });
-    // Check if pet is referenced in booking_pet_profiles with status pending/confirmed and checkOutDate >= now
-    const now = new Date();
+    // Check if pet is referenced in booking_pet_profiles with status pending/confirmed and checkOutDate >= today (UTC start of ICT day)
+    const todayStartUtc = new Date(`${getTodayThaiStr()}T00:00:00.000Z`);
     const activeBookingOrder = await prisma.bookingPetProfile.findFirst({
       where: {
         petProfileId: id,
         booking: {
           bookingStatus: { in: ['pending', 'confirmed'] },
-          checkOutDate: { gte: now },
+          checkOutDate: { gte: todayStartUtc },
           deletedAt: null,
         },
       },

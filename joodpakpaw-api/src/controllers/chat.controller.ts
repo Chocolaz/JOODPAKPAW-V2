@@ -203,8 +203,18 @@ async function resolveContextProperty(
   if (!targetId) return null;
 
   try {
-    const prop = await prisma.property.findUnique({
-      where: { id: targetId },
+    const prop = await prisma.property.findFirst({
+      where: {
+        id: targetId,
+        deletedAt: null,
+        isActive: true,
+        isBannedByAdmin: false,
+        host: {
+          deletedAt: null,
+          bannedAt: null,
+          isBannedAllProperties: false,
+        },
+      },
       select: {
         id: true,
         title: true,
@@ -664,6 +674,16 @@ export async function sendChatMessage(
     // Participant IDOR guard
     if (room.participant1Id !== currentUserId && room.participant2Id !== currentUserId) {
       throw new AppError('Access forbidden. You are not a participant in this chat room.', 403, 'A-3007');
+    }
+
+    const otherParticipantId =
+      room.participant1Id === currentUserId ? room.participant2Id : room.participant1Id;
+    const otherParticipant = await prisma.user.findUnique({
+      where: { id: otherParticipantId },
+      select: { id: true, deletedAt: true, bannedAt: true },
+    });
+    if (!otherParticipant || otherParticipant.deletedAt !== null || otherParticipant.bannedAt !== null) {
+      throw new AppError('Recipient account is unavailable.', 403, 'A-3002');
     }
 
     const rawContent = req.body.content ? String(req.body.content).trim() : '';

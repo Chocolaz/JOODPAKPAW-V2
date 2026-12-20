@@ -3517,10 +3517,14 @@ async function main() {
       }, { Authorization: `Bearer ${userAAccessToken}` })
       const kuroId = petRes.body?.data?.petProfile?.id
 
+      const futureStr = (daysAhead: number) => {
+        const d = new Date(Date.now() + daysAhead * 86400000)
+        return d.toISOString().slice(0, 10)
+      }
       // 1. Self-booking guard: Host (User B) books property 101 -> 400 B-4002
       const selfBookRes = await makeRequest(pipePath, '/api/v1/bookings', 'POST', {
         bookingOrders: [
-          { roomCategoryId: 501, checkInDate: '2026-12-10', checkOutDate: '2026-12-12', roomsBooked: 1 },
+          { roomCategoryId: 501, checkInDate: futureStr(10), checkOutDate: futureStr(12), roomsBooked: 1 },
         ],
       }, { Authorization: `Bearer ${userBAccessToken}` })
       if (selfBookRes.statusCode !== 400 || selfBookRes.body?.code !== 'B-4002') {
@@ -3540,17 +3544,27 @@ async function main() {
       // 3. Date hygiene: checkOut <= checkIn -> 400 B-4003
       const invalidRangeRes = await makeRequest(pipePath, '/api/v1/bookings', 'POST', {
         bookingOrders: [
-          { roomCategoryId: 501, checkInDate: '2026-12-15', checkOutDate: '2026-12-15', roomsBooked: 1 },
+          { roomCategoryId: 501, checkInDate: futureStr(15), checkOutDate: futureStr(15), roomsBooked: 1 },
         ],
       }, { Authorization: `Bearer ${userAAccessToken}` })
       if (invalidRangeRes.statusCode !== 400 || invalidRangeRes.body?.code !== 'B-4003') {
         throw new Error(`Expected 400 B-4003 on checkOut <= checkIn, got ${invalidRangeRes.statusCode}`)
       }
 
+      // 3b. 90-night max cap guard -> 400 B-4003
+      const tooLongRes = await makeRequest(pipePath, '/api/v1/bookings', 'POST', {
+        bookingOrders: [
+          { roomCategoryId: 501, checkInDate: futureStr(2), checkOutDate: futureStr(120), roomsBooked: 1 },
+        ],
+      }, { Authorization: `Bearer ${userAAccessToken}` })
+      if (tooLongRes.statusCode !== 400 || tooLongRes.body?.code !== 'B-4003') {
+        throw new Error(`Expected 400 B-4003 on >90-night booking, got ${tooLongRes.statusCode} ${tooLongRes.body?.code}`)
+      }
+
       // 4. Overbooking guard: requesting more rooms than total capacity (totalRoom=3) -> 409 B-4004
       const overbookRes = await makeRequest(pipePath, '/api/v1/bookings', 'POST', {
         bookingOrders: [
-          { roomCategoryId: 501, checkInDate: '2026-12-20', checkOutDate: '2026-12-22', roomsBooked: 99 },
+          { roomCategoryId: 501, checkInDate: futureStr(20), checkOutDate: futureStr(22), roomsBooked: 99 },
         ],
       }, { Authorization: `Bearer ${userAAccessToken}` })
       if (overbookRes.statusCode !== 409 || overbookRes.body?.code !== 'B-4004') {
@@ -3561,7 +3575,7 @@ async function main() {
       const dupPetIdRes = await makeRequest(pipePath, '/api/v1/bookings', 'POST', {
         petProfileIds: [kuroId, kuroId],
         bookingOrders: [
-          { roomCategoryId: 501, checkInDate: '2026-12-20', checkOutDate: '2026-12-22', roomsBooked: 2 },
+          { roomCategoryId: 501, checkInDate: futureStr(20), checkOutDate: futureStr(22), roomsBooked: 2 },
         ],
       }, { Authorization: `Bearer ${userAAccessToken}` })
       if (dupPetIdRes.statusCode !== 400 || dupPetIdRes.body?.code !== 'T-2007') {
@@ -3572,7 +3586,7 @@ async function main() {
       const invalidRcRes = await makeRequest(pipePath, '/api/v1/bookings', 'POST', {
         petProfileIds: [kuroId],
         bookingOrders: [
-          { roomCategoryId: 'invalid_id', checkInDate: '2026-12-20', checkOutDate: '2026-12-22', roomsBooked: 1 },
+          { roomCategoryId: 'invalid_id', checkInDate: futureStr(20), checkOutDate: futureStr(22), roomsBooked: 1 },
         ],
       }, { Authorization: `Bearer ${userAAccessToken}` })
       if (invalidRcRes.statusCode !== 400 || invalidRcRes.body?.code !== 'T-2007') {
@@ -3583,7 +3597,7 @@ async function main() {
       const exceedCapacityRes = await makeRequest(pipePath, '/api/v1/bookings', 'POST', {
         numberOfPets: 99,
         bookingOrders: [
-          { roomCategoryId: 501, checkInDate: '2026-12-20', checkOutDate: '2026-12-22', roomsBooked: 1 },
+          { roomCategoryId: 501, checkInDate: futureStr(20), checkOutDate: futureStr(22), roomsBooked: 1 },
         ],
       }, { Authorization: `Bearer ${userAAccessToken}` })
       if (exceedCapacityRes.statusCode !== 400 || exceedCapacityRes.body?.code !== 'B-4004') {
@@ -3595,7 +3609,7 @@ async function main() {
         petProfileIds: [kuroId],
         guestNote: 'Please take good care of Kuro',
         bookingOrders: [
-          { roomCategoryId: 501, checkInDate: '2026-12-20', checkOutDate: '2026-12-22', roomsBooked: 1 },
+          { roomCategoryId: 501, checkInDate: futureStr(20), checkOutDate: futureStr(22), roomsBooked: 1 },
         ],
       }, { Authorization: `Bearer ${userAAccessToken}` })
 
@@ -3617,7 +3631,7 @@ async function main() {
       const dupPetRes = await makeRequest(pipePath, '/api/v1/bookings', 'POST', {
         petProfileIds: [kuroId],
         bookingOrders: [
-          { roomCategoryId: 501, checkInDate: '2026-12-21', checkOutDate: '2026-12-23', roomsBooked: 1 },
+          { roomCategoryId: 501, checkInDate: futureStr(21), checkOutDate: futureStr(23), roomsBooked: 1 },
         ],
       }, { Authorization: `Bearer ${userAAccessToken}` })
       if (dupPetRes.statusCode !== 409 || dupPetRes.body?.code !== 'B-4004') {
@@ -4050,10 +4064,17 @@ async function main() {
     // PBI-12 QA Audit Tests: Host Room Availability & Price Calendar
     // =========================================================================
     await runTest('PBI-12: Host Room Availability & Price Calendar (GET/PATCH calendars, Booked Guard B-4001, Price Floor T-2007)', async () => {
+      const calDate = (daysAhead: number) =>
+        new Date(Date.now() + daysAhead * 86400000).toISOString().slice(0, 10)
+      const calD1 = calDate(30)
+      const calD2 = calDate(31)
+      const calD3 = calDate(32)
+      const calD5 = calDate(34)
+
       // 1. IDOR: User A (guest, not host) attempts to view property 101 calendars -> 403 A-3007
       const idorCalRes = await makeRequest(
         pipePath,
-        '/api/v1/hosts/properties/101/room-categories/501/calendars?startDate=2026-12-01&endDate=2026-12-05',
+        `/api/v1/hosts/properties/101/room-categories/501/calendars?startDate=${calD1}&endDate=${calD5}`,
         'GET',
         undefined,
         { Authorization: `Bearer ${userAAccessToken}` }
@@ -4065,7 +4086,7 @@ async function main() {
       // 2. User B (host) queries calendars for room 501
       const getCalRes = await makeRequest(
         pipePath,
-        '/api/v1/hosts/properties/101/room-categories/501/calendars?startDate=2026-12-01&endDate=2026-12-05',
+        `/api/v1/hosts/properties/101/room-categories/501/calendars?startDate=${calD1}&endDate=${calD5}`,
         'GET',
         undefined,
         { Authorization: `Bearer ${userBAccessToken}` }
@@ -4088,7 +4109,7 @@ async function main() {
         pipePath,
         '/api/v1/hosts/properties/101/room-categories/501/calendars',
         'PATCH',
-        { updates: [{ date: '2026-12-02', unavailableRooms: -2 }] },
+        { updates: [{ date: calD2, unavailableRooms: -2 }] },
         { Authorization: `Bearer ${userBAccessToken}` }
       )
       if (negRes.statusCode !== 400 || negRes.body?.code !== 'T-2007') {
@@ -4100,7 +4121,7 @@ async function main() {
         pipePath,
         '/api/v1/hosts/properties/101/room-categories/501/calendars',
         'PATCH',
-        { updates: [{ date: '2026-12-02', priceAdjustment: -850 }] },
+        { updates: [{ date: calD2, priceAdjustment: -850 }] },
         { Authorization: `Bearer ${userBAccessToken}` }
       )
       if (floorRes.statusCode !== 400 || floorRes.body?.code !== 'T-2007') {
@@ -4108,11 +4129,11 @@ async function main() {
       }
 
       // 5. Booked-Room Protection Guard:
-      // Room 501 has totalRoom = 3. Set a mock calendar row for 2026-12-01 with bookedRooms = 2.
-      mockDb.calendarsMap.set('501:2026-12-01', {
+      // Room 501 has totalRoom = 3. Set a mock calendar row for calD1 with bookedRooms = 2.
+      mockDb.calendarsMap.set(`501:${calD1}`, {
         id: 991,
         roomCategoryId: 501,
-        date: new Date('2026-12-01T00:00:00.000Z'),
+        date: new Date(`${calD1}T00:00:00.000Z`),
         availableRooms: 1,
         bookedRooms: 2,
         unavailableRooms: 0,
@@ -4123,19 +4144,19 @@ async function main() {
         pipePath,
         '/api/v1/hosts/properties/101/room-categories/501/calendars',
         'PATCH',
-        { updates: [{ date: '2026-12-01', unavailableRooms: 2 }] },
+        { updates: [{ date: calD1, unavailableRooms: 2 }] },
         { Authorization: `Bearer ${userBAccessToken}` }
       )
       if (bookedGuardRes.statusCode !== 409 || bookedGuardRes.body?.code !== 'B-4001') {
         throw new Error(`Expected 409 B-4001 on booked-room protection violation, got ${bookedGuardRes.statusCode}`)
       }
 
-      // 6. Valid Calendar Update: Host sets unavailableRooms = 1, priceAdjustment = 200 for 2026-12-03
+      // 6. Valid Calendar Update: Host sets unavailableRooms = 1, priceAdjustment = 200 for calD3
       const validUpdateRes = await makeRequest(
         pipePath,
         '/api/v1/hosts/properties/101/room-categories/501/calendars',
         'PATCH',
-        { updates: [{ date: '2026-12-03', unavailableRooms: 1, priceAdjustment: 200 }] },
+        { updates: [{ date: calD3, unavailableRooms: 1, priceAdjustment: 200 }] },
         { Authorization: `Bearer ${userBAccessToken}` }
       )
       if (validUpdateRes.statusCode !== 200 || validUpdateRes.body?.data?.updatedCount !== 1) {
@@ -4145,7 +4166,7 @@ async function main() {
       // Verify effectivePrice calculation on subsequent GET
       const verifyGetRes = await makeRequest(
         pipePath,
-        '/api/v1/hosts/properties/101/room-categories/501/calendars?startDate=2026-12-03&endDate=2026-12-03',
+        `/api/v1/hosts/properties/101/room-categories/501/calendars?startDate=${calD3}&endDate=${calD3}`,
         'GET',
         undefined,
         { Authorization: `Bearer ${userBAccessToken}` }

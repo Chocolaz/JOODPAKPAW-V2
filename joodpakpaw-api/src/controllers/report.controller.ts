@@ -169,13 +169,17 @@ export async function getAccountAppealCycleStats(userId: number): Promise<Accoun
 
   const lastUnbanAt = lastUnbanReport ? lastUnbanReport.updatedAt : null;
 
-  // Find the ban report that initiated the account ban
+  // Find the ban report that initiated the account ban for THIS user
   const banReport = await prisma.report.findFirst({
     where: {
       resolvedAction: 'deactivate_all_properties',
       status: 'resolved',
       deletedAt: null,
       ...(lastUnbanAt ? { createdAt: { gt: lastUnbanAt } } : {}),
+      OR: [
+        { property: { hostId: userId } },
+        { propertyId: null, reporterId: userId },
+      ],
     },
     orderBy: { updatedAt: 'desc' },
   });
@@ -297,12 +301,12 @@ export async function submitPropertyReport(
           description: typeof description === 'string' ? description.trim() : null,
           status: 'pending',
           images: {
-            create: imageUrls.map((url) => ({
+            create: imageUrls.map((url, idx) => ({
               filePath: url,
-              fileName: 'evidence.webp',
+              fileName: files[idx]?.originalname || 'evidence.webp',
               fileContentType: 'image/webp',
               fileExtensionName: 'webp',
-              fileSize: 1024,
+              fileSize: files[idx]?.size || 0,
             })),
           },
         },
@@ -422,12 +426,12 @@ export async function submitReviewReport(
         description: typeof description === 'string' ? description.trim() : null,
         status: 'pending',
         images: {
-          create: imageUrls.map((url) => ({
+          create: imageUrls.map((url, idx) => ({
             filePath: url,
-            fileName: 'evidence.webp',
+            fileName: files[idx]?.originalname || 'evidence.webp',
             fileContentType: 'image/webp',
             fileExtensionName: 'webp',
-            fileSize: 1024,
+            fileSize: files[idx]?.size || 0,
           })),
         },
       },
@@ -487,7 +491,14 @@ export async function submitUnbanAppeal(
     );
 
     const files = extractUploadedFiles(req);
-    const imageUrls = await uploadMultipleImagesAsWebp(files, 'reports');
+    const buildAppealEvidence = (urls: string[]) =>
+      urls.map((url, idx) => ({
+        filePath: url,
+        fileName: files[idx]?.originalname || 'appeal_evidence.webp',
+        fileContentType: 'image/webp',
+        fileExtensionName: 'webp',
+        fileSize: files[idx]?.size || 0,
+      }));
 
     if (parsedPropertyId && !isNaN(parsedPropertyId) && parsedPropertyId > 0) {
       // -------------------------------------------------------------
@@ -535,6 +546,9 @@ export async function submitUnbanAppeal(
         );
       }
 
+      // Upload AFTER all ownership/ban/quota guards succeed
+      const imageUrls = await uploadMultipleImagesAsWebp(files, 'reports');
+
       const report = await prisma.report.create({
         data: {
           propertyId: parsedPropertyId,
@@ -543,13 +557,7 @@ export async function submitUnbanAppeal(
           description: normalizedDescription,
           status: 'pending',
           images: {
-            create: imageUrls.map((url) => ({
-              filePath: url,
-              fileName: 'appeal_evidence.webp',
-              fileContentType: 'image/webp',
-              fileExtensionName: 'webp',
-              fileSize: 1024,
-            })),
+            create: buildAppealEvidence(imageUrls),
           },
         },
         include: {
@@ -593,6 +601,9 @@ export async function submitUnbanAppeal(
         );
       }
 
+      // Upload AFTER all ban/quota guards succeed
+      const imageUrls = await uploadMultipleImagesAsWebp(files, 'reports');
+
       const report = await prisma.report.create({
         data: {
           propertyId: null,
@@ -601,13 +612,7 @@ export async function submitUnbanAppeal(
           description: normalizedDescription,
           status: 'pending',
           images: {
-            create: imageUrls.map((url) => ({
-              filePath: url,
-              fileName: 'appeal_evidence.webp',
-              fileContentType: 'image/webp',
-              fileExtensionName: 'webp',
-              fileSize: 1024,
-            })),
+            create: buildAppealEvidence(imageUrls),
           },
         },
         include: {
