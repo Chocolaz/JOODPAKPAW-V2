@@ -211,6 +211,8 @@ function installPrismaAuthMock() {
     userVerificationCreate: (prisma.userVerification as any)?.create,
     userVerificationUpdate: (prisma.userVerification as any)?.update,
     roleUpsert: prisma.role.upsert,
+    roleFindUnique: prisma.role.findUnique,
+    roleFindFirst: prisma.role.findFirst,
     reportFindFirst: (prisma.report as any)?.findFirst,
     reportFindUnique: (prisma.report as any)?.findUnique,
     reportFindMany: prisma.report.findMany,
@@ -221,6 +223,7 @@ function installPrismaAuthMock() {
     reportCategoryFindFirst: (prisma.reportCategory as any)?.findFirst,
     actionLogCreate: (prisma.actionLog as any)?.create,
     actionLogFindMany: (prisma.actionLog as any)?.findMany,
+    actionLogFindFirst: (prisma.actionLog as any)?.findFirst,
     actionLogCount: (prisma.actionLog as any)?.count,
     bookingReviewImageDeleteMany: (prisma.bookingReviewImage as any)?.deleteMany,
     facilityFindMany: prisma.facility.findMany,
@@ -231,6 +234,7 @@ function installPrismaAuthMock() {
     favoritePropertyFindMany: prisma.favoriteProperty.findMany,
     propertyFindMany: prisma.property.findMany,
     propertyFindUnique: prisma.property.findUnique,
+    propertyFindFirst: prisma.property.findFirst,
     bookingFindMany: prisma.booking.findMany,
     bookingCount: prisma.booking.count,
     chatRoomFindFirst: prisma.chatRoom.findFirst,
@@ -313,6 +317,21 @@ function installPrismaAuthMock() {
       label: args?.create?.label || name,
       description: args?.create?.description || '',
     }
+  }
+
+  ;(prisma.role as any).findUnique = async (args: any) => {
+    const name = args?.where?.name
+    if (!name) return null
+    const id = name === 'admin' ? 3 : name === 'host' ? 2 : 1
+    return { id, name, label: name, description: '' }
+  }
+
+  ;(prisma.role as any).findFirst = async (args: any) => {
+    const name = args?.where?.name?.equals ?? args?.where?.name
+    if (!name || typeof name !== 'string') return null
+    const lower = name.toLowerCase()
+    const id = lower === 'admin' ? 3 : lower === 'host' ? 2 : 1
+    return { id, name: lower, label: lower, description: '' }
   }
 
   ;(prisma.user as any).findFirst = async (args: any) => {
@@ -837,6 +856,23 @@ function installPrismaAuthMock() {
     }))
   }
 
+  ;(prisma.actionLog as any).findFirst = async (args: any) => {
+    const where = args?.where || {}
+    const items = [...actionLogsList].reverse()
+    for (const l of items) {
+      if (where.action !== undefined && l.action !== where.action) continue
+      if (where.targetId !== undefined && l.targetId !== where.targetId) continue
+      if (where.referenceTable !== undefined && l.referenceTable !== where.referenceTable) continue
+      if (where.referenceId !== undefined && l.referenceId !== where.referenceId) continue
+      return {
+        ...l,
+        actor: users.get(l.actorId),
+        target: users.get(l.targetId),
+      }
+    }
+    return null
+  }
+
   ;(prisma.actionLog as any).count = async (args: any) => {
     let items = [...actionLogsList]
     if (args?.where?.action) {
@@ -1024,6 +1060,18 @@ function installPrismaAuthMock() {
     const id = args?.where?.id
     if (typeof id === 'number' && propertiesMap.has(id)) {
       const p = propertiesMap.get(id)!
+      const hostUser = users.get(p.hostId) || p.host
+      return { ...p, host: hostUser }
+    }
+    return null
+  }
+
+  ;(prisma.property as any).findFirst = async (args: any) => {
+    const where = args?.where || {}
+    for (const p of propertiesMap.values()) {
+      if (where.hostId !== undefined && p.hostId !== where.hostId) continue
+      if (where.isBannedByAdmin !== undefined && Boolean(p.isBannedByAdmin) !== Boolean(where.isBannedByAdmin)) continue
+      if (where.deletedAt === null && p.deletedAt != null) continue
       const hostUser = users.get(p.hostId) || p.host
       return { ...p, host: hostUser }
     }
@@ -1999,9 +2047,12 @@ function installPrismaAuthMock() {
       if (originals.reportCategoryFindFirst) (prisma.reportCategory as any).findFirst = originals.reportCategoryFindFirst
       if (originals.actionLogCreate) (prisma.actionLog as any).create = originals.actionLogCreate
       if (originals.actionLogFindMany) (prisma.actionLog as any).findMany = originals.actionLogFindMany
+      if (originals.actionLogFindFirst) (prisma.actionLog as any).findFirst = originals.actionLogFindFirst
       if (originals.actionLogCount) (prisma.actionLog as any).count = originals.actionLogCount
       if (originals.bookingReviewImageDeleteMany) (prisma.bookingReviewImage as any).deleteMany = originals.bookingReviewImageDeleteMany
       prisma.role.upsert = originals.roleUpsert
+      prisma.role.findUnique = originals.roleFindUnique
+      prisma.role.findFirst = originals.roleFindFirst
       prisma.report.findMany = originals.reportFindMany
       prisma.facility.findMany = originals.facilityFindMany
       prisma.pet.findMany = originals.petFindMany
@@ -2011,6 +2062,7 @@ function installPrismaAuthMock() {
       prisma.favoriteProperty.findMany = originals.favoritePropertyFindMany
       prisma.property.findMany = originals.propertyFindMany
       prisma.property.findUnique = originals.propertyFindUnique
+      prisma.property.findFirst = originals.propertyFindFirst
       prisma.booking.findMany = originals.bookingFindMany
       prisma.booking.count = originals.bookingCount
       prisma.chatRoom.findFirst = originals.chatRoomFindFirst
@@ -6327,7 +6379,7 @@ async function main() {
   if (skipLiveDbTests) {
     console.log('\n⏭️  Skipping Sprint 4 Live DB & ML Integration Tests (mock-only CI mode)\n')
     server.close()
-    await prisma.$disconnect()
+    await prisma.$disconnect().catch(() => {})
     console.log('\n========================================')
     const passedCount = results.filter((r) => r.passed).length
     console.log(`📊 Test Results: ${passedCount}/${results.length} PASSED`)
