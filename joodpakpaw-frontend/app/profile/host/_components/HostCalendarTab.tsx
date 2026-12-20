@@ -92,8 +92,6 @@ export function HostCalendarTab({
 
   const handlePropertyChange = (newId: number) => {
     setSelectedPropertyId(newId)
-    setLoadingRooms(true)
-    void fetchRoomsForProperty(newId)
   }
 
   const activeRoom = useMemo(

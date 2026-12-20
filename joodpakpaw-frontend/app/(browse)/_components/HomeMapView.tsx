@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
+import { useMediaQuery } from '@/app/_hooks/useMediaQuery'
 import Image from 'next/image'
 import Link from 'next/link'
 import {
@@ -376,12 +377,16 @@ export function HomeMapView({
     )
   }
 
+  const isDesktop = useMediaQuery('(min-width: 1024px)')
+
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-      {/* Mobile: Map on top so users immediately explore pins */}
-      <div className="lg:hidden w-full h-[64vh] min-h-[400px] rounded-2xl overflow-hidden border border-border">
-        {renderMapCanvas()}
-      </div>
+      {/* Mobile: Single mounted map canvas on top */}
+      {!isDesktop && (
+        <div className="w-full h-[64vh] min-h-[400px] rounded-2xl overflow-hidden border border-border">
+          {renderMapCanvas()}
+        </div>
+      )}
 
       {/* Left 7 Cols: Property Cards */}
       <div className="lg:col-span-7">
@@ -405,10 +410,12 @@ export function HomeMapView({
         </div>
       </div>
 
-      {/* Right 5 Cols: Desktop Sticky Map */}
-      <div className="hidden lg:block lg:col-span-5 sticky top-36 h-[calc(100vh-11rem)] rounded-2xl overflow-hidden border border-border">
-        {renderMapCanvas()}
-      </div>
+      {/* Right 5 Cols: Single mounted Desktop Sticky Map */}
+      {isDesktop && (
+        <div className="lg:col-span-5 sticky top-36 h-[calc(100vh-11rem)] rounded-2xl overflow-hidden border border-border">
+          {renderMapCanvas()}
+        </div>
+      )}
     </div>
   )
 }

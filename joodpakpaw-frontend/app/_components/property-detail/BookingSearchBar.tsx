@@ -684,6 +684,7 @@ export function BookingSearchBar({
 
   const fromTime = date?.from?.getTime()
   const toTime = date?.to?.getTime()
+  const selectedPetIdsKey = selectedPetIds.join(',')
 
   // Auto-search when dates + pets are complete
   React.useEffect(() => {
@@ -695,11 +696,15 @@ export function BookingSearchBar({
       differenceInDays(date.to, date.from) >= 1 &&
       petCount > 0
     ) {
-      const resolvedPetSizeId =
+      const selectedSizeIds =
         selectedPetIds.length > 0
-          ? petProfiles.find((p) => selectedPetIds.includes(p.id))
-              ?.petSizeCategoryId
-          : petSizeId
+          ? petProfiles
+              .filter((p) => selectedPetIds.includes(p.id))
+              .map((p) => p.petSizeCategoryId ?? 0)
+              .filter((id) => id > 0)
+          : []
+      const resolvedPetSizeId =
+        selectedSizeIds.length > 0 ? Math.max(...selectedSizeIds) : petSizeId
       onSearch({
         checkInDate: format(date.from, 'yyyy-MM-dd'),
         checkOutDate: format(date.to, 'yyyy-MM-dd'),
@@ -708,7 +713,7 @@ export function BookingSearchBar({
       })
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fromTime, toTime, selectedPetIds.length, numberOfPets, petSizeId])
+  }, [fromTime, toTime, selectedPetIdsKey, numberOfPets, petSizeId])
 
   const petButtonLabel = React.useMemo(() => {
     if (selectedPetIds.length > 0) {

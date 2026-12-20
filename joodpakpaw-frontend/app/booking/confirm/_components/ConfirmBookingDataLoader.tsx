@@ -132,8 +132,29 @@ export default function ConfirmBookingDataLoader() {
           return
         }
 
-        const parsedRooms = JSON.parse(decodeURIComponent(rooms))
-        const parsedRoomNames = JSON.parse(decodeURIComponent(roomNames))
+        const rawRooms: unknown = JSON.parse(decodeURIComponent(rooms))
+        if (!rawRooms || typeof rawRooms !== 'object' || Array.isArray(rawRooms)) {
+          toast.error('Invalid room selection')
+          router.push('/')
+          return
+        }
+        const parsedRooms: Record<string, number> = {}
+        for (const [key, val] of Object.entries(rawRooms as Record<string, unknown>)) {
+          const num = Number(val)
+          if (Number.isInteger(num) && num > 0 && /^\d+$/.test(key)) {
+            parsedRooms[key] = num
+          }
+        }
+        if (Object.keys(parsedRooms).length === 0) {
+          toast.error('Please select at least one room')
+          router.push(`/detail/${validPropertyId}`)
+          return
+        }
+        const rawRoomNames: unknown = JSON.parse(decodeURIComponent(roomNames))
+        const parsedRoomNames: Record<string, string> =
+          rawRoomNames && typeof rawRoomNames === 'object' && !Array.isArray(rawRoomNames)
+            ? (rawRoomNames as Record<string, string>)
+            : {}
 
         setBookingDetails({
           propertyId: validPropertyId,

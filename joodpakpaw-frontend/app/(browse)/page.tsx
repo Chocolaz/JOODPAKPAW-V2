@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState, useCallback, useRef } from 'react'
+import dynamic from 'next/dynamic'
 import Link from 'next/link'
 import Image from 'next/image'
 import { PropertyList } from '@/app/_components/PropertyList'
@@ -25,7 +26,10 @@ import { useRecommendedProperties } from '@/app/_hooks/useRecommendedProperties'
 import { useBrowsePets } from './_components/BrowseLayoutClient'
 import { CategoryIconRail } from './_components/CategoryIconRail'
 import { BrowseHero } from './_components/BrowseHero'
-import { HomeMapView } from './_components/HomeMapView'
+const HomeMapView = dynamic(
+  () => import('./_components/HomeMapView').then((m) => m.HomeMapView),
+  { ssr: false }
+)
 import { cn, assetPath } from '@/lib/utils'
 
 const RECOMMEND_LIMIT = 10
@@ -141,8 +145,9 @@ export default function Home() {
   }, [])
 
   useEffect(() => {
+    if (authLoading) return
     fetchExplorePage(explorePage)
-  }, [explorePage, isAuthenticated, fetchExplorePage])
+  }, [explorePage, isAuthenticated, authLoading, fetchExplorePage])
 
   // Geo cache for personalized recommendations & map default center
   useEffect(() => {

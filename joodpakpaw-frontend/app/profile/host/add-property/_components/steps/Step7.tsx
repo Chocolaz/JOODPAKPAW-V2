@@ -61,16 +61,15 @@ export function Step7({ onBack }: { onBack: () => void }) {
     [facilities, formData.facilities]
   )
 
-  const thumbnails = useMemo(
-    () => formData.images.slice(0, 4).map((file) => URL.createObjectURL(file)),
-    [formData.images]
-  )
+  const [thumbnails, setThumbnails] = useState<string[]>([])
 
   useEffect(() => {
+    const urls = formData.images.slice(0, 4).map((file) => URL.createObjectURL(file))
+    setThumbnails(urls)
     return () => {
-      thumbnails.forEach((url) => URL.revokeObjectURL(url))
+      urls.forEach((url) => URL.revokeObjectURL(url))
     }
-  }, [thumbnails])
+  }, [formData.images])
 
   const basicComplete = !!(
     formData.title &&

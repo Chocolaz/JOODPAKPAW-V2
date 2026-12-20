@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Image from 'next/image'
 import { Upload, Camera } from 'lucide-react'
 
@@ -16,7 +16,19 @@ export function ImageUploadBox({
   onFileSelected: (file: File) => void
 }) {
   const inputRef = useRef<HTMLInputElement>(null)
-  const preview = file ? URL.createObjectURL(file) : null
+  const [preview, setPreview] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!file) {
+      setPreview(null)
+      return
+    }
+    const url = URL.createObjectURL(file)
+    setPreview(url)
+    return () => {
+      URL.revokeObjectURL(url)
+    }
+  }, [file])
 
   return (
     <div className="flex flex-col gap-2">

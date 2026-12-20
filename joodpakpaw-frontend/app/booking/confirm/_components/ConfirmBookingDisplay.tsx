@@ -3,6 +3,7 @@
 import React from 'react'
 import { useRouter } from 'next/navigation'
 import { format } from 'date-fns'
+import { parseIsoDay } from '@/lib/dateUtils'
 import {
   RoomCategories,
   BookingDetail,
@@ -59,8 +60,8 @@ export default function ConfirmBookingDisplay({
     onGuestNoteChange?.(clamped)
   }
 
-  const checkInDate = new Date(bookingDetails.checkInDate)
-  const checkOutDate = new Date(bookingDetails.checkOutDate)
+  const checkInDate = parseIsoDay(bookingDetails.checkInDate) ?? new Date(bookingDetails.checkInDate)
+  const checkOutDate = parseIsoDay(bookingDetails.checkOutDate) ?? new Date(bookingDetails.checkOutDate)
 
   const nights =
     !isNaN(checkInDate.getTime()) && !isNaN(checkOutDate.getTime())

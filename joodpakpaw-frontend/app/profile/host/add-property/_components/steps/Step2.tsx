@@ -133,7 +133,9 @@ export function Step2({
         updateField('latitude', String(lat))
         updateField('longitude', String(lng))
         setIsLocating(false)
-        reverseGeocode(lat, lng)
+        if (isLoaded) {
+          reverseGeocode(lat, lng)
+        }
       },
       () => {
         if (!cancelled) setIsLocating(false)

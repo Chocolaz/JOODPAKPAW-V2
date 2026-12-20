@@ -330,14 +330,27 @@ export function BookingProvider({ children }: { children: React.ReactNode }) {
             ? Math.max(0, differenceInDays(toDate, fromDate))
             : 0
 
-        setBookingData((prev) => ({
-          ...prev,
-          [String(searchPropertyId)]: {
-            ...prev[String(searchPropertyId)],
-            roomCategories: normalizedCategories,
-            searchedNumberOfNights: nights,
-          },
-        }))
+        setBookingData((prev) => {
+          const propKey = String(searchPropertyId)
+          const existingSelected = prev[propKey]?.selectedRooms ?? {}
+          const clampedSelected: Record<string, number> = {}
+          for (const [roomIdStr, count] of Object.entries(existingSelected)) {
+            const cat = normalizedCategories.find((c) => String(c.id) === roomIdStr)
+            const avail = cat?.availability?.availableRooms ?? 0
+            if (cat && avail > 0 && typeof count === 'number' && count > 0) {
+              clampedSelected[roomIdStr] = Math.min(count, avail)
+            }
+          }
+          return {
+            ...prev,
+            [propKey]: {
+              ...prev[propKey],
+              roomCategories: normalizedCategories,
+              searchedNumberOfNights: nights,
+              selectedRooms: clampedSelected,
+            },
+          }
+        })
       } catch {
         setError('Failed to search for rooms.')
         toast.error('Failed to search for rooms.')

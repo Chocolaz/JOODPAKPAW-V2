@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, ReactNode } from 'react'
+import { useEffect, useState, ReactNode } from 'react'
 import { useRouter, usePathname } from 'next/navigation'
 import { useAuth } from '@/app/_components/AuthContext'
 import { Spinner } from '@/components/ui/spinner'
@@ -88,6 +88,17 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
   const router = useRouter()
   const pathname = usePathname()
   const isAdmin = user?.role?.some((r) => r.name === 'admin')
+  const [todayLabel, setTodayLabel] = useState('')
+
+  useEffect(() => {
+    setTodayLabel(
+      new Date().toLocaleDateString('en-US', {
+        weekday: 'long',
+        month: 'long',
+        day: 'numeric',
+      })
+    )
+  }, [])
 
   useEffect(() => {
     if (loading) return
@@ -164,6 +175,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
           <button
             onClick={logout}
             title="Logout"
+            aria-label="Logout"
             className="p-2 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
           >
             <LogOut className="w-4 h-4" strokeWidth={1.5} />
@@ -181,11 +193,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
                 'Admin'}
             </h1>
             <p className="text-xs text-gray-400 mt-1">
-              {new Date().toLocaleDateString('en-US', {
-                weekday: 'long',
-                month: 'long',
-                day: 'numeric',
-              })}
+              {todayLabel}
             </p>
           </div>
 

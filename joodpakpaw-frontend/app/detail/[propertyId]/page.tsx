@@ -29,6 +29,7 @@ import { FavoriteDrawer } from '@/app/_components/FavoriteDrawer'
 import { useAuth } from '@/app/_components/AuthContext'
 import { useBooking } from '@/app/_context/BookingContext'
 import { useRecentlyViewed } from '@/app/_hooks/useRecentlyViewed'
+import { useMediaQuery } from '@/app/_hooks/useMediaQuery'
 import { Skeleton } from '@/components/ui/skeleton'
 import { PropertyCard } from '@/app/_components/PropertyCard'
 import { InlinePanel } from '@/app/_components/property-detail/BookingSearchBar'
@@ -106,6 +107,7 @@ function PropertyDetailSkeleton() {
 }
 
 export default function PropertyDetailPage() {
+  const isDesktop = useMediaQuery('(min-width: 1024px)')
   const { property, loading, error, accessDenied, unauthorized, refreshProperty } =
     usePropertyLoader(getPropertyById, 'public-property')
   const router = useRouter()
@@ -452,29 +454,33 @@ export default function PropertyDetailPage() {
           <PropertyLocation property={property} />
         </div>
 
-        {/* Right: Sticky Booking Card (Desktop only) */}
-        <aside className="hidden lg:block sticky top-6">
+        {/* Right: Single mounted BookingDrawer (Desktop sidebar) */}
+        {isDesktop && (
+          <aside className="sticky top-6">
+            <BookingDrawer
+              propertyId={property.id}
+              sidebarMode
+              startingPrice={startingPrice}
+              avgRating={property.avgRating}
+              reviewCount={property.reviewCount ?? 0}
+              inlinePanel={desktopSidebarPanel}
+              onInlinePanelChange={setDesktopSidebarPanel}
+            />
+          </aside>
+        )}
+      </div>
+
+      {/* Mobile fixed bottom conversion bar (single mounted instance) */}
+      {!isDesktop && (
+        <div className="lg:hidden">
           <BookingDrawer
             propertyId={property.id}
-            sidebarMode
             startingPrice={startingPrice}
             avgRating={property.avgRating}
             reviewCount={property.reviewCount ?? 0}
-            inlinePanel={desktopSidebarPanel}
-            onInlinePanelChange={setDesktopSidebarPanel}
           />
-        </aside>
-      </div>
-
-      {/* Mobile fixed bottom conversion bar */}
-      <div className="lg:hidden">
-        <BookingDrawer
-          propertyId={property.id}
-          startingPrice={startingPrice}
-          avgRating={property.avgRating}
-          reviewCount={property.reviewCount ?? 0}
-        />
-      </div>
+        </div>
+      )}
 
       {/* Similar Properties (5-col desktop grid matching DESIGN.md) */}
       {recommendationsLoading ? (
