@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import Image from 'next/image'
 import { PetProfile } from '@/types'
 import { Button } from '@/components/ui/button'
 import {
@@ -119,10 +120,22 @@ export default function PetDetailDisplay({
         {/* Hero image */}
         <div className="relative w-full aspect-[4/3]">
           {pet.image ? (
-            <img src={pet.image} alt={pet.name} className="object-cover w-full h-full" />
+            <Image
+              src={pet.image}
+              alt={pet.name}
+              fill
+              sizes="(max-width: 768px) 100vw, 50vw"
+              className="object-cover"
+            />
           ) : (
             <div className="w-full h-full bg-gray-100 flex items-center justify-center">
-              <img src={pawPrintSrc} alt="No image" className="w-24 h-24 opacity-20" />
+              <Image
+                src={pawPrintSrc}
+                alt="No image"
+                width={96}
+                height={96}
+                className="w-24 h-24 opacity-20"
+              />
             </div>
           )}
           <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/10 to-transparent" />
@@ -314,9 +327,21 @@ export default function PetDetailDisplay({
             <div className="sticky top-24 space-y-4">
               <div className="relative rounded-2xl overflow-hidden shadow-md aspect-square bg-gray-100 flex items-center justify-center">
                 {pet.image ? (
-                  <img src={pet.image} alt={pet.name} className="object-cover w-full h-full" />
+                  <Image
+                    src={pet.image}
+                    alt={pet.name}
+                    fill
+                    sizes="(max-width: 1024px) 42vw, 480px"
+                    className="object-cover"
+                  />
                 ) : (
-                  <img src={pawPrintSrc} alt="No image" className="w-24 h-24 opacity-20" />
+                  <Image
+                    src={pawPrintSrc}
+                    alt="No image"
+                    width={96}
+                    height={96}
+                    className="w-24 h-24 opacity-20"
+                  />
                 )}
               </div>
               <div className="flex gap-2">

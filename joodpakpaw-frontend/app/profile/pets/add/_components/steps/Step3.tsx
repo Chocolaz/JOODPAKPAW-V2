@@ -1,20 +1,29 @@
 'use client'
 
-import React, { useState, useRef } from 'react'
+import React, { useState, useRef, useEffect } from 'react'
 import Image from 'next/image'
 import { Camera, Image as ImageIcon, Trash2 } from 'lucide-react'
 import { useAddPet } from '../../_context/AddPetContext'
 import { StepNavigation } from '@/app/profile/host/add-property/_components/StepNavigation'
-import { AppCropModal } from '@/components/ui/AppCropModal'
+import { CropModal } from '@/app/_components/CropModal'
 import { WizardStepHeader } from '../WizardStepHeader'
 import { cn } from '@/lib/utils'
 import { PetGender } from '@/types'
 
 export function Step3({ onBack, onNext }: { onBack: () => void; onNext: () => void }) {
   const { formData, updateField } = useAddPet()
-  const [cropModalOpen, setCropModalOpen] = useState(false)
   const [rawImageSrc, setRawImageSrc] = useState<string | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const previewBlobUrlRef = useRef<string | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (previewBlobUrlRef.current) {
+        URL.revokeObjectURL(previewBlobUrlRef.current)
+        previewBlobUrlRef.current = null
+      }
+    }
+  }, [])
 
   const petTypeName = (formData.petTypeName || 'pet').toLowerCase()
 
@@ -25,21 +34,28 @@ export function Step3({ onBack, onNext }: { onBack: () => void; onNext: () => vo
     const reader = new FileReader()
     reader.onload = () => {
       setRawImageSrc(reader.result as string)
-      setCropModalOpen(true)
     }
     reader.readAsDataURL(file)
     e.target.value = ''
   }
 
-  const handleCropComplete = (croppedFile: File, previewUrl: string) => {
+  const handleCropComplete = (croppedFile: File) => {
+    if (previewBlobUrlRef.current) {
+      URL.revokeObjectURL(previewBlobUrlRef.current)
+    }
+    const previewUrl = URL.createObjectURL(croppedFile)
+    previewBlobUrlRef.current = previewUrl
     updateField('petImage', croppedFile)
     updateField('petImagePreview', previewUrl)
-    setCropModalOpen(false)
     setRawImageSrc(null)
   }
 
   const handleRemovePhoto = (e: React.MouseEvent) => {
     e.stopPropagation()
+    if (previewBlobUrlRef.current) {
+      URL.revokeObjectURL(previewBlobUrlRef.current)
+      previewBlobUrlRef.current = null
+    }
     updateField('petImage', null)
     updateField('petImagePreview', null)
     setRawImageSrc(null)
@@ -179,20 +195,13 @@ export function Step3({ onBack, onNext }: { onBack: () => void; onNext: () => vo
         </div>
       </div>
 
-      {rawImageSrc && (
-        <AppCropModal
-          isOpen={cropModalOpen}
-          imageSrc={rawImageSrc}
-          circularCrop={true}
-          aspectRatio={1}
-          title={`Crop ${formData.petName ? `${formData.petName}'s` : petTypeName} photo`}
-          onCropComplete={handleCropComplete}
-          onCancel={() => {
-            setCropModalOpen(false)
-            setRawImageSrc(null)
-          }}
-        />
-      )}
+      <CropModal
+        src={rawImageSrc}
+        aspect={1}
+        fileName="pet-avatar.jpg"
+        onConfirm={handleCropComplete}
+        onCancel={() => setRawImageSrc(null)}
+      />
 
       <StepNavigation
         onBack={onBack}

@@ -55,12 +55,14 @@ export default function HostProfilePage() {
   // Initial parallel fetch
   useEffect(() => {
     if (validHostId === null) return
+    const controller = new AbortController()
     const idStr = String(validHostId)
 
     Promise.allSettled([
-      getHostProfile(idStr),
-      getHostReviews(idStr, 1, 6),
+      getHostProfile(idStr, controller.signal),
+      getHostReviews(idStr, 1, 6, controller.signal),
     ]).then(([profileResult, reviewsResult]) => {
+      if (controller.signal.aborted) return
       if (profileResult.status === 'fulfilled') {
         setHost(profileResult.value.host)
         setChatRoomId(profileResult.value.host.chatRoomId ?? null)
@@ -84,6 +86,10 @@ export default function HostProfilePage() {
       }
       setReviewsLoading(false)
     })
+
+    return () => {
+      controller.abort()
+    }
   }, [validHostId, router])
 
   // Paginated review fetch

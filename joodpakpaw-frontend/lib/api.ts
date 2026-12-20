@@ -285,6 +285,7 @@ export const getProperties = async (
     propertyTypeId?: string | number
     lat?: number
     lng?: number
+    signal?: AbortSignal
   }
 ): Promise<PropertiesResponse> => {
   const params = new URLSearchParams({
@@ -326,6 +327,7 @@ export const getProperties = async (
     method: 'GET',
     errorContext: 'Get Properties',
     sendAuthIfAvailable: true,
+    signal: options?.signal,
   })
 
   const propertiesList: Property[] = Array.isArray(res?.data)
@@ -400,12 +402,16 @@ export const getPropertyById = async (
   }
 }
 
-export const getHostProfile = async (hostId: string): Promise<HostProfileResponse> => {
+export const getHostProfile = async (
+  hostId: string,
+  signal?: AbortSignal
+): Promise<HostProfileResponse> => {
   const res = await request<any>({
     endpoint: `api/v1/properties/hosts/${hostId}/profile`,
     method: 'GET',
     sendAuthIfAvailable: true,
     errorContext: 'Get Host Profile',
+    signal,
   })
   const host: import('@/types').HostProfile =
     res?.data?.host || res?.data || res?.host
@@ -458,13 +464,15 @@ export const submitVerification = async (
 export const getHostReviews = async (
   hostId: string,
   page = 1,
-  limit = 10
+  limit = 10,
+  signal?: AbortSignal
 ): Promise<HostReviewsResponse> => {
   const res = await request<any>({
     endpoint: `api/v1/properties/hosts/${hostId}/reviews?page=${page}&limit=${limit}`,
     method: 'GET',
     sendAuthIfAvailable: true,
     errorContext: 'Get Host Reviews',
+    signal,
   })
   const reviewsList: import('@/types').HostReview[] = Array.isArray(res?.data)
     ? res.data

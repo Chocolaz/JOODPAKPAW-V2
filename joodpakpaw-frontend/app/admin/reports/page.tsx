@@ -1,6 +1,7 @@
 'use client'
 
 import React, { useEffect, useState, useCallback, useRef } from 'react'
+import Image from 'next/image'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import {
@@ -503,7 +504,13 @@ function ReportPanel({
                           onClick={() => setLightbox({ src: imgSrc, label: `Review photo ${idx + 1}` })}
                           className="relative w-16 h-16 rounded-lg overflow-hidden border border-gray-200 cursor-zoom-in"
                         >
-                          <img src={imgSrc} alt="" className="w-full h-full object-cover" />
+                          <Image
+                            src={imgSrc}
+                            alt={`Review photo ${idx + 1}`}
+                            fill
+                            sizes="64px"
+                            className="object-cover"
+                          />
                         </button>
                       ))}
                     </div>

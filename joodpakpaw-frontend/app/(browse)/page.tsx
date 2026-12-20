@@ -202,6 +202,7 @@ export default function Home() {
       setFilterTotalPages(1)
       return
     }
+    const controller = new AbortController()
     const key = ++filterKeyRef.current
     setIsFilterLoading(true)
     getProperties(filterPage, PAGE_SIZE, {
@@ -220,17 +221,28 @@ export default function Home() {
       sortBy: sortBy || 'recommended',
       lat: userLocation?.lat,
       lng: userLocation?.lon,
+      signal: controller.signal,
     })
       .then((res) => {
-        if (key !== filterKeyRef.current) return
+        if (controller.signal.aborted || key !== filterKeyRef.current) return
         setFilterResults(res.data)
         setFilterTotal(res.totalRows ?? res.data.length)
         setFilterTotalPages(Math.max(1, res.totalPages || 1))
       })
-      .catch(console.error)
-      .finally(() => {
-        if (key === filterKeyRef.current) setIsFilterLoading(false)
+      .catch((err) => {
+        if (err instanceof DOMException && err.name === 'AbortError') return
+        if (controller.signal.aborted) return
+        console.error(err)
       })
+      .finally(() => {
+        if (!controller.signal.aborted && key === filterKeyRef.current) {
+          setIsFilterLoading(false)
+        }
+      })
+
+    return () => {
+      controller.abort()
+    }
   }, [
     hasActiveSearchOrFilters,
     filterPage,
