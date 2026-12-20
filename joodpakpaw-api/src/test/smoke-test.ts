@@ -6320,6 +6320,24 @@ async function main() {
     mockDb.restore()
   }
 
+  const skipLiveDbTests =
+    process.env.SKIP_LIVE_DB_TESTS === 'true' ||
+    (process.env.CI === 'true' && !process.env.DATABASE_URL)
+
+  if (skipLiveDbTests) {
+    console.log('\n⏭️  Skipping Sprint 4 Live DB & ML Integration Tests (mock-only CI mode)\n')
+    server.close()
+    await prisma.$disconnect()
+    console.log('\n========================================')
+    const passedCount = results.filter((r) => r.passed).length
+    console.log(`📊 Test Results: ${passedCount}/${results.length} PASSED`)
+    console.log('========================================\n')
+    if (passedCount < results.length) {
+      process.exit(1)
+    }
+    return
+  }
+
   // ==========================================================================
   // Sprint 4 (PBI-20): Live PostgreSQL + Live ML & 1.5s Fallback Tests
   // ==========================================================================
@@ -6351,7 +6369,9 @@ async function main() {
 
     if (!mlLiveReady) {
       const mlDir = path.resolve(__dirname, '../../../joodpakpaw-ml')
-      const venvPython = path.join(mlDir, '.venv', 'Scripts', 'python.exe')
+      const winVenvPython = path.join(mlDir, '.venv', 'Scripts', 'python.exe')
+      const unixVenvPython = path.join(mlDir, '.venv', 'bin', 'python')
+      const venvPython = fs.existsSync(winVenvPython) ? winVenvPython : unixVenvPython
       const mlTestPort = 5055
       if (!fs.existsSync(venvPython)) {
         throw new Error(`ML Python venv not found at ${venvPython}`)

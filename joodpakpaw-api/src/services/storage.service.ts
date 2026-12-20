@@ -326,6 +326,55 @@ export async function uploadImageAsWebp(
 }
 
 /**
+ * Resolves a short-lived signed URL for files stored in a separate private bucket (e.g., KYC IDs).
+ * Returns the original URL unchanged when S3_PRIVATE_BUCKET is not separated from S3_BUCKET
+ * so existing deployments remain 100% backwards-compatible.
+ */
+export async function resolvePrivateFileUrl(
+  fileUrlOrKey: string | null | undefined,
+  expiresInSeconds = 300
+): Promise<string | null> {
+  if (!fileUrlOrKey || typeof fileUrlOrKey !== 'string') return null;
+  if (config.s3.privateBucket === config.s3.bucket) {
+    return fileUrlOrKey;
+  }
+  const key = extractTrustedStorageKey(fileUrlOrKey, 'verifications');
+  if (!key) return fileUrlOrKey;
+
+  if (config.supabase.url && config.supabase.anonKey) {
+    try {
+      const cleanUrl = config.supabase.url.replace(/\/+$/, '');
+      const signUrl = `${cleanUrl}/storage/v1/object/sign/${config.s3.privateBucket}/${key}`;
+      const res = await Promise.race([
+        fetch(signUrl, {
+          method: 'POST',
+          headers: {
+            apikey: config.supabase.anonKey,
+            Authorization: `Bearer ${config.supabase.anonKey}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ expiresIn: expiresInSeconds }),
+        }),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error('Supabase sign URL timeout')), 3000)
+        ),
+      ]);
+      if (res.ok) {
+        const json = (await res.json()) as { signedURL?: string };
+        if (json?.signedURL) {
+          return json.signedURL.startsWith('http')
+            ? json.signedURL
+            : `${cleanUrl}/storage/v1${json.signedURL}`;
+        }
+      }
+    } catch {
+      // Fallback to original value on transient storage error
+    }
+  }
+  return fileUrlOrKey;
+}
+
+/**
  * Converts and uploads multiple Multer files to WebP in parallel.
  */
 export async function uploadMultipleImagesAsWebp(

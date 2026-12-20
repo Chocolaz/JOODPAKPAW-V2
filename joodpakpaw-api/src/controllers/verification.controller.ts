@@ -1,7 +1,11 @@
 import { Request, Response, NextFunction } from 'express';
 import { prisma } from '../database/prisma';
 import { AppError, FieldValidationError } from '../middlewares/errorHandler';
-import { uploadImageAsWebp, deleteObjectFromS3 } from '../services/storage.service';
+import {
+  uploadImageAsWebp,
+  deleteObjectFromS3,
+  resolvePrivateFileUrl,
+} from '../services/storage.service';
 import { createNotificationSafe } from '../services/notification.service';
 import { evaluateKycAutoApproval } from '../services/kycPreScreen.service';
 
@@ -63,11 +67,19 @@ export async function getMyVerification(
       orderBy: { id: 'desc' },
     });
 
+    const resolvedVerification = verification
+      ? {
+          ...verification,
+          idPhoto: await resolvePrivateFileUrl(verification.idPhoto),
+          selfieWithId: await resolvePrivateFileUrl(verification.selfieWithId),
+        }
+      : null;
+
     res.status(200).json({
       code: 'S-0000',
       message: 'Success',
       data: {
-        verification: verification ?? null,
+        verification: resolvedVerification,
       },
     });
   } catch (error) {
@@ -355,11 +367,18 @@ export async function getAdminVerifications(
     ]);
 
     const totalPages = Math.ceil(totalRows / limit) || 1;
+    const resolvedRows = await Promise.all(
+      rows.map(async (row) => ({
+        ...row,
+        idPhoto: await resolvePrivateFileUrl(row.idPhoto),
+        selfieWithId: await resolvePrivateFileUrl(row.selfieWithId),
+      }))
+    );
 
     res.status(200).json({
       code: 'S-0000',
       message: 'Success',
-      data: rows,
+      data: resolvedRows,
       pagination: {
         page,
         limit,
@@ -423,12 +442,19 @@ export async function getAdminVerificationById(
       select: { action: true, messages: true },
     });
 
+    const [resolvedIdPhoto, resolvedSelfie] = await Promise.all([
+      resolvePrivateFileUrl(verification.idPhoto),
+      resolvePrivateFileUrl(verification.selfieWithId),
+    ]);
+
     res.status(200).json({
       code: 'S-0000',
       message: 'Success',
       data: {
         verification: {
           ...verification,
+          idPhoto: resolvedIdPhoto,
+          selfieWithId: resolvedSelfie,
           autoScreenReason:
             autoLog?.action === 'auto_screen_flagged' ? autoLog.messages : null,
           isAutoApproved: autoLog?.action === 'auto_approve_verification',

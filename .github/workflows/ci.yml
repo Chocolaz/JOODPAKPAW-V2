@@ -64,6 +64,10 @@ jobs:
         run: npx tsc
 
       - name: Run backend smoke test suite
+        env:
+          NODE_ENV: test
+          SKIP_LIVE_DB_TESTS: 'true'
+          DATABASE_URL: postgresql://test:test@localhost:5432/test?schema=public
         run: npm test
 
   frontend-build:
